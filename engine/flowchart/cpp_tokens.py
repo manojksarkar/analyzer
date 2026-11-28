@@ -133,3 +133,28 @@ def render_call(name: str) -> str:
     are never included — see the module docstring.
     """
     return f"{name.strip().rstrip('()')}()"
+
+
+# ---------------------------------------------------------------------------
+# Comments — not code (2026-11-28)
+# ---------------------------------------------------------------------------
+
+# String and char literals first, so a `//` inside one is kept.
+_COMMENT_OR_LITERAL_RE = re.compile(
+    r'"(?:\\.|[^"\\\n])*"'      # string literal
+    r"|'(?:\\.|[^'\\\n])*'"     # char literal
+    r"|/\*.*?\*/"               # block comment
+    r"|//[^\n]*",               # line comment, `///` and `//!` too
+    re.DOTALL,
+)
+
+
+def strip_comments(text: str) -> str:
+    """A box's code without its comments: a statement written over several lines keeps the
+    comments at its line ends (`Func(a,   /// first argument`), and a box's label falls back
+    to its code. Each line keeps its shape; a line only a comment held is dropped."""
+    if not text or ("//" not in text and "/*" not in text):
+        return text
+    out = _COMMENT_OR_LITERAL_RE.sub(
+        lambda m: "" if m.group(0).startswith(("//", "/*")) else m.group(0), text)
+    return "\n".join(ln.rstrip() for ln in out.split("\n") if ln.strip())

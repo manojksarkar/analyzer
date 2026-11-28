@@ -16,6 +16,11 @@ written inside a statement list was folded into one box, so a `return` or `break
 -- the Return pointed on to the next statement, a braced `case X: { ...; break; }` fell into the
 next case; and a switch's case labels, drawn at the diamond, piled up on top of each other.
 
+And a box's text, from review (2026-11-28): libclang places a statement in BYTES, and a Korean
+comment before it on its line moved the cut (the statement came out empty); a statement written
+over several lines kept its line-end comments, which a label that falls back to the code showed
+as they are (`/// ...`). The end of this file, on SampleCppProject/Layer1/Diag/DiagComments.cpp.
+
 Needs libclang, so the module skips without it (see test_visibility_matrix.py).
 """
 import os
@@ -69,12 +74,12 @@ def graph(tmp_path_factory):
     from ast_engine.resolver import find_function_cursor
     from models import FunctionEntry
 
-    def build(source, function, headers=None):
+    def build(source, function, headers=None, encoding="utf-8"):
         folder = tmp_path_factory.mktemp("cfg")
         for name, text in (headers or {}).items():
             (folder / name).write_text(text, encoding="utf-8")
         path = folder / "unit.cpp"
-        path.write_text(source, encoding="utf-8")
+        path.write_bytes(source.encode(encoding))
         tu = TranslationUnitParser("c++14", [f"-I{folder}"]).get_tu_full(str(path))
         decl = next(c for c in tu.cursor.get_children()
                     if c.spelling == function and c.kind == cindex.CursorKind.FUNCTION_DECL
@@ -470,3 +475,40 @@ def test_an_if_on_a_missing_header_keeps_both_arrows(graph, body, decision):
                 + "\n    return g;\n}\n", "f")
     assert set(_sides(cfg, decision)) == {"Yes", "No"}
     assert missing_sides(cfg) == []
+
+
+# ---------------------------------------------------------------------------
+# A box's text: the code alone, cut where libclang says (2026-11-28)
+# ---------------------------------------------------------------------------
+
+COMMENTS_CPP = os.path.join(PROJECT_ROOT, "SampleCppProject", "Layer1", "Diag", "DiagComments.cpp")
+
+
+def _boxes(cfg):
+    return [(n.node_type.name, n.raw_code) for n in cfg.nodes.values()
+            if n.node_type.name not in ("START", "END")]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "cp949"])
+def test_a_box_holds_the_code_without_its_comments(graph, encoding):
+    with open(COMMENTS_CPP, encoding="utf-8") as fh:
+        source = fh.read()
+    assert _boxes(graph(source, "DiagComments", encoding=encoding)) == [
+        ("ACTION", "s_mode = 0\ns_count = 1\ns_mode = 2\n"
+                   "s_count = DiagScale(x,\n                        3)"),
+        ("DECISION", "(x == 1) &&\n        (s_mode == 2)"),
+        ("ACTION", "s_count = 5"),
+    ]
+
+
+def test_a_comment_mark_in_a_string_is_kept():
+    from cpp_tokens import strip_comments
+    assert strip_comments('Log("a // b", 1); // note') == 'Log("a // b", 1);'
+    assert strip_comments("Set('/', 2); /* x */") == "Set('/', 2);"
+    assert strip_comments("a = 1;") == "a = 1;"
+
+
+def test_the_comment_given_to_the_llm_has_no_comment_marks():
+    from enrichment.enricher import _extract_inline_comment
+    assert _extract_inline_comment("    x = 1; /// 두 번째 값") == "두 번째 값"
+    assert _extract_inline_comment("    x = 1; ///< the count") == "the count"

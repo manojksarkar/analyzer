@@ -282,6 +282,6 @@ def _extract_inline_comment(line: str) -> str:
         if line[i] == '"' and (i == 0 or line[i - 1] != "\\"):
             in_str = not in_str
         if not in_str and line[i] == "/" and line[i + 1] == "/":
-            return line[i + 2:].strip()
+            return line[i + 2:].lstrip("/!<").strip()     # `///`, `//!`, `///<` too
         i += 1
     return ""

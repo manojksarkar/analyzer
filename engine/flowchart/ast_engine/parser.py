@@ -18,6 +18,7 @@ import clang.cindex as ci
 # imports this package. The same constant Phase 1 parses with, so the CFGs and the model's
 # call edges come from the same AST.
 from core.clang_options import PARSE_KEEP_GOING
+from cpp_tokens import strip_comments
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,25 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Source extraction
 # ---------------------------------------------------------------------------
+
+class SourceLines(list):
+    """A file's lines as text -- UTF-8, a byte that is not replaced, each ending in `\\n` --
+    with each line's bytes in `raw`. libclang's columns count BYTES: a Korean character is
+    one character but 3 bytes in UTF-8 (2 in CP949), so a cut by characters after one lands
+    on the wrong text (2026-11-28)."""
+
+    def __init__(self, data: bytes) -> None:
+        self.raw: List[bytes] = data.splitlines(keepends=True)
+        super().__init__(_text_line(r) for r in self.raw)
+
+
+def _text_line(raw: bytes) -> str:
+    """One line as `open(..., errors="replace").readlines()` reads it: `\\r\\n` and `\\r` as `\\n`."""
+    text = raw.decode("utf-8", errors="replace")
+    if text.endswith("\r\n"):
+        return text[:-2] + "\n"
+    return text[:-1] + "\n" if text.endswith("\r") else text
+
 
 class SourceExtractor:
     """Reads source files and provides text extraction helpers."""
@@ -34,13 +54,12 @@ class SourceExtractor:
         self._cache: Dict[str, List[str]] = {}
 
     def get_lines(self, relative_file: str) -> List[str]:
-        """Return all lines for a source file (cached)."""
+        """Return all lines for a source file (cached): a `SourceLines`."""
         if relative_file not in self._cache:
             abs_path = self._base_path / relative_file
             if not abs_path.exists():
                 raise FileNotFoundError(f"Source file not found: {abs_path}")
-            with open(abs_path, "r", encoding="utf-8", errors="replace") as f:
-                self._cache[relative_file] = f.readlines()
+            self._cache[relative_file] = SourceLines(abs_path.read_bytes())
         return self._cache[relative_file]
 
     def extract_by_lines(self, relative_file: str,
@@ -54,8 +73,10 @@ class SourceExtractor:
                         start_line: int, end_line: int,
                         start_col: int, end_col: int) -> str:
         """
-        Extract text for a cursor extent.
-        All line/column values are 1-indexed (as returned by libclang).
+        Extract text for a cursor extent, without its comments (`strip_comments`).
+        All line/column values are 1-indexed (as returned by libclang); a column counts
+        bytes, so a line is cut in its bytes -- `lines.raw` of a `SourceLines`, else the
+        line's UTF-8.
         """
         if not lines:
             return ""
@@ -63,17 +84,21 @@ class SourceExtractor:
         # Clamp to valid range
         start_line = max(1, min(start_line, len(lines)))
         end_line = max(start_line, min(end_line, len(lines)))
+        raw = getattr(lines, "raw", None)
+
+        def cut(i: int, start: int, end: Optional[int] = None) -> str:
+            data = raw[i] if raw is not None else lines[i].encode("utf-8")
+            return data[start:end].decode("utf-8", errors="replace")
 
         if start_line == end_line:
-            row = lines[start_line - 1]
-            return row[start_col - 1: end_col - 1].strip()
+            return strip_comments(cut(start_line - 1, start_col - 1, end_col - 1)).strip()
 
         result: List[str] = []
-        result.append(lines[start_line - 1][start_col - 1:].rstrip())
+        result.append(cut(start_line - 1, start_col - 1).rstrip())
         for i in range(start_line, end_line - 1):
             result.append(lines[i].rstrip())
-        result.append(lines[end_line - 1][: end_col - 1].rstrip())
-        return "\n".join(result)
+        result.append(cut(end_line - 1, 0, end_col - 1).rstrip())
+        return strip_comments("\n".join(result))
 
     def abs_path(self, relative_file: str) -> str:
         return str(self._base_path / relative_file)
