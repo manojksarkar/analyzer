@@ -449,7 +449,9 @@ engine/flowchart/
 1. **Source extraction** — `SourceExtractor.extract_by_lines(file, line, end_line)`
    reads the function body text by line range. A box's code (`get_extent_text`) is cut in the
    line's BYTES, as libclang counts columns (`SourceLines.raw`), and has no comments
-   (`cpp_tokens.strip_comments`) -- 2026-11-28, a Korean comment moved the cut.
+   (`cpp_tokens.strip_comments`) -- 2026-11-28, a Korean comment moved the cut -- and no
+   preprocessor line: no directive, nor a line of a branch the build skips (`skipped_lines`,
+   libclang's skipped ranges) -- 2026-11-28b.
 2. **TU parse** — `TranslationUnitParser.get_tu_full(abs_path)` parses the
    file with bodies (cached per-file).
 3. **Cursor resolution** — `find_function_cursor(tu, func_entry, abs_path)`.

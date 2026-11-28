@@ -7,10 +7,12 @@ Source extraction and libclang TranslationUnit management.
   std and include args.
 """
 
+import ctypes
 import logging
+import os
 from collections import OrderedDict
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 import clang.cindex as ci
 
@@ -36,6 +38,36 @@ class SourceLines(list):
     def __init__(self, data: bytes) -> None:
         self.raw: List[bytes] = data.splitlines(keepends=True)
         super().__init__(_text_line(r) for r in self.raw)
+
+
+class _SourceRangeList(ctypes.Structure):
+    _fields_ = [("count", ctypes.c_uint), ("ranges", ctypes.POINTER(ci.SourceRange))]
+
+
+def skipped_lines(tu: ci.TranslationUnit, file_name: str) -> Set[int]:
+    """The lines of `file_name` the preprocessor skipped in `tu` -- an `#if` branch the build
+    leaves out, its bounding `#if` / `#else` / `#endif` lines too (`clang_getAllSkippedRanges`;
+    the TU is parsed with PARSE_DETAILED_PROCESSING_RECORD). Empty when libclang cannot say."""
+    try:
+        lib = ci.conf.lib
+        get_all, dispose = lib.clang_getAllSkippedRanges, lib.clang_disposeSourceRangeList
+        get_all.argtypes, get_all.restype = [ci.TranslationUnit], ctypes.POINTER(_SourceRangeList)
+        dispose.argtypes, dispose.restype = [ctypes.POINTER(_SourceRangeList)], None
+        found = get_all(tu)
+    except (AttributeError, ctypes.ArgumentError, TypeError):
+        return set()
+    if not found:
+        return set()
+    want = os.path.normcase(os.path.abspath(file_name))
+    lines: Set[int] = set()
+    try:
+        for i in range(found.contents.count):
+            span = found.contents.ranges[i]
+            if span.start.file and os.path.normcase(os.path.abspath(span.start.file.name)) == want:
+                lines.update(range(span.start.line, span.end.line + 1))
+    finally:
+        dispose(found)
+    return lines
 
 
 def _text_line(raw: bytes) -> str:
@@ -71,9 +103,12 @@ class SourceExtractor:
     @staticmethod
     def get_extent_text(lines: List[str],
                         start_line: int, end_line: int,
-                        start_col: int, end_col: int) -> str:
+                        start_col: int, end_col: int,
+                        skipped: Optional[Set[int]] = None) -> str:
         """
-        Extract text for a cursor extent, without its comments (`strip_comments`).
+        Extract text for a cursor extent, without its comments (`strip_comments`) and
+        without preprocessor lines: a directive (`#if FEATURE == ON`), and the `skipped`
+        lines of a branch the build leaves out (`skipped_lines`) -- not code that runs.
         All line/column values are 1-indexed (as returned by libclang); a column counts
         bytes, so a line is cut in its bytes -- `lines.raw` of a `SourceLines`, else the
         line's UTF-8.
@@ -95,8 +130,13 @@ class SourceExtractor:
 
         result: List[str] = []
         result.append(cut(start_line - 1, start_col - 1).rstrip())
+        directive = False                           # inside a directive continued with `\`
         for i in range(start_line, end_line - 1):
-            result.append(lines[i].rstrip())
+            text = lines[i].rstrip()
+            if directive or text.lstrip().startswith("#"):
+                directive = text.endswith("\\")
+            elif not (skipped and i + 1 in skipped):
+                result.append(text)
         result.append(cut(end_line - 1, 0, end_col - 1).rstrip())
         return strip_comments("\n".join(result))
 

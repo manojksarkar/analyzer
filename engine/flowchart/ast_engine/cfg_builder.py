@@ -19,7 +19,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import clang.cindex as ci
 
-from ast_engine.parser import SourceExtractor
+from ast_engine.parser import SourceExtractor, skipped_lines
 from models import CfgEdge, CfgNode, ControlFlowGraph, FunctionEntry, NodeType
 
 logger = logging.getLogger(__name__)
@@ -102,6 +102,7 @@ class CFGBuilder:
     def __init__(self, source_lines: List[str],
                  max_stmts: int = 5, max_lines: int = 10) -> None:
         self._src = source_lines
+        self._skipped: set = set()        # lines of an `#if` branch the build leaves out
         self._assert_locs = _collect_assert_locations(source_lines)
         self._max_stmts = max_stmts
         self._max_lines = max_lines
@@ -119,6 +120,9 @@ class CFGBuilder:
     def build(self, func_cursor: ci.Cursor,
               func_entry: FunctionEntry) -> ControlFlowGraph:
         """Build and return the CFG for func_entry."""
+        if func_cursor.location.file:
+            self._skipped = skipped_lines(func_cursor.translation_unit,
+                                          func_cursor.location.file.name)
 
         param_str = _params_str(func_entry.params)
         start = self._new_node(
@@ -218,6 +222,7 @@ class CFGBuilder:
             self._src,
             ext.start.line, ext.end.line,
             ext.start.column, ext.end.column,
+            self._skipped,
         )
 
     # ------------------------------------------------------------------
@@ -675,7 +680,8 @@ class CFGBuilder:
                         first, colon = tokens[i + 1], tokens[j]
                         value = SourceExtractor.get_extent_text(
                             self._src, first.extent.start.line, colon.extent.start.line,
-                            first.extent.start.column, colon.extent.start.column)
+                            first.extent.start.column, colon.extent.start.column,
+                            self._skipped)
                         text = "case " + " ".join(value.split())
                     labels.append((tok.extent.start.offset, text))
                 if j < n:

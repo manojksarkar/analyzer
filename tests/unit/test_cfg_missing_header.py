@@ -19,7 +19,9 @@ next case; and a switch's case labels, drawn at the diamond, piled up on top of 
 And a box's text, from review (2026-11-28): libclang places a statement in BYTES, and a Korean
 comment before it on its line moved the cut (the statement came out empty); a statement written
 over several lines kept its line-end comments, which a label that falls back to the code showed
-as they are (`/// ...`). The end of this file, on SampleCppProject/Layer1/Diag/DiagComments.cpp.
+as they are (`/// ...`); and its `#if` / `#else` / `#endif` lines, with the branch the build
+leaves out. The end of this file, on SampleCppProject/Layer1/Diag/DiagComments.cpp and
+DiagIfInStatement.cpp.
 
 Needs libclang, so the module skips without it (see test_visibility_matrix.py).
 """
@@ -499,6 +501,29 @@ def test_a_box_holds_the_code_without_its_comments(graph, encoding):
         ("DECISION", "(x == 1) &&\n        (s_mode == 2)"),
         ("ACTION", "s_count = 5"),
     ]
+
+
+IF_IN_STATEMENT_CPP = os.path.join(PROJECT_ROOT, "SampleCppProject", "Layer1", "Diag",
+                                   "DiagIfInStatement.cpp")
+
+
+def test_a_box_holds_only_the_branch_the_build_keeps(graph):
+    """No `#if` line, and not the branch the preprocessor skipped (`10`, `s_second = 8`)."""
+    with open(IF_IN_STATEMENT_CPP, encoding="utf-8") as fh:
+        source = fh.read()
+    assert _boxes(graph(source, "DiagIfInStatement")) == [
+        ("ACTION", "s_first = 1\ns_second = DiagSum(x,\n                       20,\n"
+                   "                       3)"),
+        ("ACTION", "{\n        s_first = 7;\n    }"),
+        ("DECISION", "(x == 1)\n        && (s_first == 7)"),
+        ("ACTION", "s_second = 5"),
+    ]
+
+
+def test_a_directive_continued_on_the_next_line_is_dropped_whole():
+    from ast_engine.parser import SourceExtractor
+    lines = ["f(a,\n", "#if A && \\\n", "    B\n", "  b,\n", "#endif\n", "  c)\n"]
+    assert SourceExtractor.get_extent_text(lines, 1, 6, 1, 5) == "f(a,\n  b,\n  c)"
 
 
 def test_a_comment_mark_in_a_string_is_kept():

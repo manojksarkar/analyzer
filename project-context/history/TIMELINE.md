@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-11-28b | A flowchart box holds no `#if` line, nor the branch the build leaves out | [17](17-2026-11-26b.md) |
 | 2026-11-28 | A flowchart box holds its code without comments, cut where libclang says | [17](17-2026-11-26b.md) |
 | 2026-11-27 | A copied armclang works as it is; doctor asks what a run asks; an easier install | [17](17-2026-11-26b.md) |
 | 2026-11-26b | The sample covers a header only the compiler has; a weak function measured | [17](17-2026-11-26b.md) |
