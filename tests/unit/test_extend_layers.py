@@ -211,6 +211,74 @@ class TestWhichDocumentsTheNewLayerChanges:
         assert extend.fingerprints(a)["Layer1.Math"] != extend.fingerprints(b)["Layer1.Math"]
 
 
+def _store_parse(eng, functions, globals_, func_keys=None):
+    """The version's stored parse (`snapshot_parse_model`), and Phase 1's func_keys file."""
+    with eng.begin() as cx:
+        model_store.persist_parse_snapshot_data(
+            cx, VERSION, {"functions.json": {k: {} for k in functions},
+                          "globalVariables.json": {k: {} for k in globals_},
+                          "func_keys.json": func_keys or {f"m_{k}": k for k in functions}},
+            replace=False)
+
+
+L1_FNS, L1_GLOBALS = [ADD, SUB, LOG], [G_SPEED]
+L2_FNS, L2_GLOBALS = L1_FNS + [GPIO], L1_GLOBALS + ["Layer2.Gpio|Gpio|g_pin"]
+
+
+class TestWhereAnAddWasCutShort:
+    """`cut_short_at`: the next run does only what the stopped add left -- nothing when its parse
+    never reached the model, Phase 2 on when its parse is stored, the parse again otherwise."""
+
+    def test_stopped_in_the_parse_leaves_the_model_as_it_was(self, db):
+        _store_parse(db, L1_FNS, L1_GLOBALS)
+        saved = extend.capture(VERSION)
+        assert extend.cut_short_at(VERSION, saved) == extend.BEFORE_PARSE
+
+    def test_a_correction_saved_meanwhile_is_still_the_same_model(self, db):
+        _store_parse(db, L1_FNS, L1_GLOBALS)
+        saved = extend.capture(VERSION)
+        with db.begin() as cx:
+            model_store.set_entity_field(cx, VERSION, ADD, "description", "Fixed", "function")
+        assert extend.cut_short_at(VERSION, saved) == extend.BEFORE_PARSE
+
+    def test_stopped_while_the_parse_wrote_its_last_files_parses_again(self, db):
+        _store_parse(db, L1_FNS, L1_GLOBALS)
+        saved = extend.capture(VERSION)
+        _store_parse(db, L1_FNS, L1_GLOBALS, func_keys={f"m_{k}": k for k in L2_FNS})
+        assert extend.cut_short_at(VERSION, saved) == extend.PARSE_UNSTORED
+
+    def test_stopped_after_the_parse_was_stored_goes_on_from_phase_2(self, db):
+        _store_parse(db, L1_FNS, L1_GLOBALS)
+        saved = extend.capture(VERSION)
+        _reparse_with_layer2(db)
+        _store_parse(db, L2_FNS, L2_GLOBALS)
+        assert extend.cut_short_at(VERSION, saved) == extend.PARSED
+        extend.restore_text(VERSION, saved)          # and after the text was put back
+        assert extend.cut_short_at(VERSION, saved) == extend.PARSED
+
+    def test_the_parse_in_the_model_but_not_stored_parses_again(self, db):
+        _store_parse(db, L1_FNS, L1_GLOBALS)
+        saved = extend.capture(VERSION)
+        _reparse_with_layer2(db)
+        assert extend.cut_short_at(VERSION, saved) == extend.PARSE_UNSTORED
+
+    def test_dropping_the_add_puts_the_status_back_and_forgets_it(self, db, monkeypatch):
+        from sqlalchemy import select, update
+        from core import db as core_db
+        monkeypatch.setattr(core_db, "get_engine", lambda: db)
+        saved = extend.capture(VERSION)
+        saved.update(had_status=True, status_before="complete")
+        extend.save_pending(VERSION, saved)
+        with db.begin() as cx:
+            cx.execute(update(s.versions).where(s.versions.c.id == VERSION)
+                       .values(pipeline_status="parsing"))
+        extend.drop_pending(VERSION, saved)
+        assert extend.load_pending(VERSION) is None
+        with db.connect() as cx:
+            assert cx.execute(select(s.versions.c.pipeline_status)
+                              .where(s.versions.c.id == VERSION)).scalar_one() == "complete"
+
+
 class TestTheRecordedScope:
     def test_a_component_scope_gains_the_new_components(self):
         assert extend.widen_scope({"type": "component", "names": ["Layer1.Math"]}, ["Layer1.Math"],

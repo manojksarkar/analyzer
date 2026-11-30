@@ -251,3 +251,48 @@ def load_pending(version_id: str) -> Optional[Dict[str, Any]]:
 
 def clear_pending(version_id: str) -> None:
     save_pending(version_id, None)
+
+
+#: Where an add cut short stopped (`cut_short_at`).
+BEFORE_PARSE, PARSED, PARSE_UNSTORED = "before", "parsed", "parse"
+
+
+def cut_short_at(version_id: str, saved: Dict[str, Any]) -> str:
+    """How far an add cut short got, read from the database, so the next run does only what is
+    left:
+
+      BEFORE_PARSE    its parse never reached the model. Phase 1 writes the model in ONE
+                      transaction at its very end (parser.py, `flush_model`), so the rows are
+                      the model the version had when the add began -- the captured fingerprints,
+                      which leave the text out. Nothing of the add is left to finish.
+      PARSED          the parse is in the model and stored as the version's parse
+                      (`snapshot_parse_model`, right after Phase 1): the add goes on from Phase 2.
+      PARSE_UNSTORED  anything else -- the parse is in the model but not yet stored as the
+                      version's parse, or Phase 1 was stopped while writing its last files: the
+                      add parses again, as before.
+    """
+    from core import model_store as ms
+    with _engine().connect() as cx:
+        model = _load(cx, version_id)
+        snap_f = ms.load_parse_snapshot_file(cx, version_id, "functions.json") or {}
+        snap_g = ms.load_parse_snapshot_file(cx, version_id, "globalVariables.json") or {}
+        func_keys = ms.load_parse_snapshot_file(cx, version_id, "func_keys.json") or {}
+    # Phase 1 writes its parse-level files (func_keys, entity_files, ...) just before the
+    # model: functions in them that the stored parse lacks mean it was stopped in between.
+    own_files = set(func_keys.values()) <= set(snap_f)
+    if fingerprints(model) == (saved.get("fingerprints") or {}):
+        return BEFORE_PARSE if own_files else PARSE_UNSTORED
+    if set(snap_f) == set(model["functions"]) and set(snap_g) == set(model["globals"]) \
+            and own_files:
+        return PARSED
+    return PARSE_UNSTORED
+
+
+def drop_pending(version_id: str, saved: Dict[str, Any]) -> None:
+    """Forget an add whose parse never reached the model (`BEFORE_PARSE`): the version is as it
+    was before it, its status too (the stopped parse had marked it `parsing`). Its components
+    stay as they are, cut short, so `resume` or `export` adds the layer later."""
+    if saved.get("had_status"):
+        from core.db import _write_pipeline_status
+        _write_pipeline_status(version_id, saved.get("status_before"))
+    clear_pending(version_id)

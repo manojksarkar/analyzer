@@ -576,3 +576,103 @@ class TestStopOnlyTheRun:
         monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("killed something"))
         frozen_run.stop(4242)
         frozen_run.stop(4242, create_time=None)
+
+
+class TestAnAddCutShort:
+    """A run on a version whose add of a layer was stopped does only what the add left
+    (`analyzer._settle_cut_short_add`, `_layers_adder`; where it stopped: extend.cut_short_at)."""
+
+    SAVED = {"parse_layers": ["L1", "L2"], "new_layers": ["L2"], "added": ["L2.Gpio"],
+             "documented": ["L1.Math"], "fingerprints": {}}
+
+    def _settle(self, monkeypatch, at, alive=False):
+        import types
+        import analyzer
+        from incremental import extend
+        from core import version_run
+        dropped = []
+        monkeypatch.setattr(extend, "load_pending", lambda v: dict(self.SAVED))
+        monkeypatch.setattr(extend, "cut_short_at", lambda v, s: at)
+        monkeypatch.setattr(extend, "drop_pending", lambda v, s: dropped.append(v))
+        monkeypatch.setattr(version_run, "alive", lambda v: alive)
+        a = types.SimpleNamespace(version_id="ver1", _name="v1", project_id="p")
+        return analyzer._settle_cut_short_add(a), dropped
+
+    def test_stopped_in_its_parse_it_is_dropped_and_nothing_is_parsed(self, monkeypatch, capsys):
+        from incremental import extend
+        pending, dropped = self._settle(monkeypatch, extend.BEFORE_PARSE)
+        assert pending is None and dropped == ["ver1"]
+        out = capsys.readouterr().out
+        assert "nothing is parsed now" in out and "L2.Gpio" in out
+
+    def test_stopped_after_its_parse_it_is_finished_first(self, monkeypatch):
+        from incremental import extend
+        for at in (extend.PARSED, extend.PARSE_UNSTORED):
+            pending, dropped = self._settle(monkeypatch, at)
+            assert pending == self.SAVED and dropped == []
+
+    def test_an_add_still_running_is_left_alone(self, monkeypatch):
+        from incremental import extend
+        for alive in (True, None):
+            pending, dropped = self._settle(monkeypatch, extend.BEFORE_PARSE, alive=alive)
+            assert pending == self.SAVED and dropped == []
+
+    def _carry_on(self, monkeypatch, tmp_path, at, parse_layers=("L1",)):
+        import types
+        import analyzer
+        from incremental import extend, generate, project_db
+        from incremental import store as store_mod
+        from core import db as core_db
+        from core import version_run
+        calls = []
+        monkeypatch.setattr(extend, "load_pending", lambda v: dict(self.SAVED))
+        monkeypatch.setattr(extend, "cut_short_at", lambda v, s: at)
+        monkeypatch.setattr(extend, "restore_text",
+                            lambda v, s: {"functions": 0, "globals": 0, "types": 0})
+        monkeypatch.setattr(extend, "write_plan",
+                            lambda v, p, s: {"impactFids": [], "impactedGlobals": []})
+        monkeypatch.setattr(extend, "restore_plan", lambda v, s: None)
+        monkeypatch.setattr(extend, "changed_components", lambda v, s, d: [])
+        monkeypatch.setattr(extend, "clear_pending", lambda v: calls.append("done"))
+        monkeypatch.setattr(extend, "widen_scope", lambda *a, **k: {})
+
+        class Store:
+            def artifact_dir(self, v):
+                return str(tmp_path)
+
+            def read_manifest(self, v):
+                return {}
+
+            def write_manifest(self, v, m):
+                pass
+        monkeypatch.setattr(store_mod, "make_store", lambda p: Store())
+        monkeypatch.setattr(generate, "snapshot_parse_model", lambda *a, **k: calls.append("store"))
+        monkeypatch.setattr(generate, "_persist_run_metadata", lambda *a, **k: True)
+        monkeypatch.setattr(version_run, "mark_components", lambda *a, **k: None)
+        monkeypatch.setattr(project_db, "get_project", lambda p, **k: {"name": "proj"})
+        monkeypatch.setattr(core_db, "_write_pipeline_status", lambda *a: None)
+
+        def script(path, argv):
+            calls.append("phase 1" if "--from-phase" not in argv else "phase 2")
+            return 0
+        monkeypatch.setattr(analyzer, "_script", script)
+        monkeypatch.setattr(analyzer, "_llm_off", lambda cfg: False)
+        a = types.SimpleNamespace(version_id="ver1", _name="v1", project_id="p")
+        before = analyzer._layers_adder(a, parse_layers=list(parse_layers), new_layers=[],
+                                        added=[], documented=["L1.Math"])
+        assert before("cfg.json", False, "checkout", "swe3") == 0
+        return calls
+
+    def test_its_parse_stored_it_goes_on_from_phase_2(self, monkeypatch, tmp_path):
+        from incremental import extend
+        assert self._carry_on(monkeypatch, tmp_path, extend.PARSED) == ["phase 2", "done"]
+
+    def test_its_parse_not_stored_it_parses_again(self, monkeypatch, tmp_path):
+        from incremental import extend
+        assert self._carry_on(monkeypatch, tmp_path, extend.PARSE_UNSTORED) \
+            == ["phase 1", "store", "phase 2", "done"]
+
+    def test_a_layer_the_stored_parse_lacks_is_parsed(self, monkeypatch, tmp_path):
+        from incremental import extend
+        assert self._carry_on(monkeypatch, tmp_path, extend.PARSED, parse_layers=("L1", "L3")) \
+            == ["phase 1", "store", "phase 2", "done"]

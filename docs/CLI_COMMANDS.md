@@ -840,6 +840,15 @@ now called from it, a global of theirs is read by it — are marked **stale** (`
 app say so), their review status untouched; `reexport --components <them>` makes them again when you
 choose. `components` lists the layers not parsed yet and their components.
 
+**An add of a layer that was stopped** (Stop in the web app, Ctrl+C, a crash) is picked up by the next
+`export`, `reexport` or `resume` of the version, from where it stopped:
+
+| It stopped in | The next run |
+|---|---|
+| Phase 1 (the parse) | nothing of the add is left: the model is as it was, so a component of the old layers is made with no parse. The new layer's components stay cut short; `resume` or `export --components` adds the layer later (with its parse) |
+| Phase 2 (the model) | finishes the add from the stored parse, with no parse: `export` first, then its own components; `reexport` asks for `resume` |
+| Phases 3-4 | the add is done; as for any run |
+
 ### `resume`
 
 Finish a version whose run was cut short — the process died, the machine restarted — from where it
@@ -855,6 +864,7 @@ python analyzer.py resume --project-id myproj --version-id v1 --detach
 | Phase 2 (the model), killed or failed | Phase 2 from the stored parse — descriptions already written come back from the cache — then the documents (a `--model-only` run: Phase 2 only) |
 | Phases 3-4 | only the components the run did not finish, or that failed |
 | after the last document | stores the output, records the documents for review, closes the version |
+| an `export` that adds a layer | that export again, from where it stopped -- see [`export`](#export) |
 
 Refused while the run still holds the version. `--detach` resumes on the frozen code the run started
 with; without it, on the code in this folder (it says so). The LLM cache is saved at least every

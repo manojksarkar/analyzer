@@ -922,13 +922,13 @@ def cmd_reexport(a) -> int:
     if known and not any(vid == a.version_id for vid, _, _, _ in known):
         return _no_such_version(a.project_id, a._name, known)
     from incremental.staged import default_reexport, reexport_targets
-    from incremental import extend
-    pending = extend.load_pending(a.version_id)
+    pending = _settle_cut_short_add(a)
     if pending:
         # The add's parse replaced the model and its Phase 2 has not run: a re-export now would
         # render the parse skeleton (no interface ids, no descriptions).
         print(f"an add of layer(s) {', '.join(pending.get('new_layers') or [])} to version "
-              f"{a._name} was cut short, so its model is not finished. Finish it first:\n"
+              f"{a._name} was cut short after its parse, so its model is not finished. Finish "
+              f"it first (it goes on from where it stopped):\n"
               f"    python analyzer.py resume --project-id {a.project_id} --version-id {a._name}",
               file=sys.stderr)
         return 2
@@ -988,6 +988,35 @@ def cmd_reexport(a) -> int:
     return rc
 
 
+def _settle_cut_short_add(a):
+    """The note of an add of layers that was cut short, or None when nothing of it is left to
+    finish. One stopped before its parse reached the model left the version as it was: the note
+    is dropped here, so this run goes on from its own phase, with no parse. One stopped later is
+    returned, to be finished first (`_layers_adder`, from Phase 2 when its parse is stored). A
+    note of an add still running is left alone: its writer holds the version."""
+    from incremental import extend
+    pending = extend.load_pending(a.version_id)
+    if not pending:
+        return None
+    try:
+        from core.version_run import alive
+        if alive(a.version_id) is not False:
+            return pending
+        at = extend.cut_short_at(a.version_id, pending)
+    except Exception as exc:                        # noqa: BLE001 - cannot tell: finish it
+        print(f"note: could not tell where the add was cut short ({type(exc).__name__}: "
+              f"{exc}); it is finished first", file=sys.stderr)
+        return pending
+    if at != extend.BEFORE_PARSE:
+        return pending
+    extend.drop_pending(a.version_id, pending)
+    print(f"the add of layer(s) {', '.join(pending.get('new_layers') or [])} to version "
+          f"{a._name} was stopped before its parse reached the model: the model is as it was, "
+          f"so nothing is parsed now. {', '.join(pending.get('added') or []) or 'Its components'} "
+          f"stay cut short -- `resume` or `export --components` adds the layer later.", flush=True)
+    return None
+
+
 def _layers_adder(a, *, parse_layers, new_layers, added, documented):
     """`before` for `_render_version`: add `new_layers` to the version's model, under its writer
     lock (engine/incremental/extend.py has the why of each step). Phase 1 parses every layer of
@@ -1006,6 +1035,7 @@ def _layers_adder(a, *, parse_layers, new_layers, added, documented):
         adir = store.artifact_dir(a.version_id)
         run_py = os.path.join(_ROOT, "engine", "run.py")
         pending = extend.load_pending(a.version_id)
+        parsed = False
         if pending:
             # An add cut short: its capture is the version's text from BEFORE that add's parse,
             # which replaced the model's rows -- capturing now would take the skeleton for it.
@@ -1016,6 +1046,12 @@ def _layers_adder(a, *, parse_layers, new_layers, added, documented):
             docs = list(saved.get("documented") or documented)
             print(f"an add of layer(s) {', '.join(saved.get('new_layers') or [])} to version "
                   f"{a._name} was cut short: carrying it on from the text it saved", flush=True)
+            # Its parse stored before the stop, of every layer this run needs: not parsed again.
+            try:
+                parsed = (extend.cut_short_at(a.version_id, saved) == extend.PARSED
+                          and set(layers_all) <= set(saved.get("parse_layers") or []))
+            except Exception:                       # noqa: BLE001 - cannot tell: parse again
+                parsed = False
         else:
             found, status = _read_pipeline_status(a.version_id)
             layers_all, news, adds, docs = list(parse_layers), list(new_layers), list(added), list(documented)
@@ -1025,9 +1061,15 @@ def _layers_adder(a, *, parse_layers, new_layers, added, documented):
                          in_model=sorted({c for c in saved.get("fingerprints") or {}}))
             extend.save_pending(a.version_id, saved)
         mark_components(a.version_id, adds, "waiting")       # kept if this is cut short
-        print(f"adding layer(s) {', '.join(news)} to version {a._name}: the parse of "
-              f"{', '.join(layers_all)}, then the model -- the LLM describes only what "
-              f"{', '.join(news)} adds", flush=True)
+        if parsed:
+            print(f"adding layer(s) {', '.join(news)} to version {a._name}: the parse of "
+                  f"{', '.join(layers_all)} was stored before the stop, so it is not run again "
+                  f"-- the model now, the LLM describing only what {', '.join(news)} adds",
+                  flush=True)
+        else:
+            print(f"adding layer(s) {', '.join(news)} to version {a._name}: the parse of "
+                  f"{', '.join(layers_all)}, then the model -- the LLM describes only what "
+                  f"{', '.join(news)} adds", flush=True)
         manifest = store.read_manifest(a.version_id) or {}
 
         def _status_back():
@@ -1056,17 +1098,19 @@ def _layers_adder(a, *, parse_layers, new_layers, added, documented):
             except Exception:                       # noqa: BLE001 - per-layer dictionaries still apply
                 pass
         layers = scope_to_args({"type": "layer", "names": list(layers_all)})
-        rc = _script(run_py, common + layers + ["--to-phase", "1", checkout])
-        if rc:
-            if not pending:
-                # A parse that fails stores nothing: the version is as it was before this add.
-                extend.clear_pending(a.version_id)
-                mark_components(a.version_id, adds, "failed", error=f"the parse failed (exit {rc})")
-                _status_back()
-            print(f"the parse failed (exit {rc}); the version's documents are as they were. "
-                  f"Run the same export again once the cause is fixed.", file=sys.stderr)
-            return rc
-        snapshot_parse_model(os.path.join(adir, "model"), adir, store, a.version_id)
+        if not parsed:
+            rc = _script(run_py, common + layers + ["--to-phase", "1", checkout])
+            if rc:
+                if not pending:
+                    # A parse that fails stores nothing: the version is as it was before this add.
+                    extend.clear_pending(a.version_id)
+                    mark_components(a.version_id, adds, "failed",
+                                    error=f"the parse failed (exit {rc})")
+                    _status_back()
+                print(f"the parse failed (exit {rc}); the version's documents are as they were. "
+                      f"Run the same export again once the cause is fixed.", file=sys.stderr)
+                return rc
+            snapshot_parse_model(os.path.join(adir, "model"), adir, store, a.version_id)
         _persist_run_metadata(store, a.version_id, a.project_id)
         n = extend.restore_text(a.version_id, saved)
         plan = extend.write_plan(a.version_id, a.project_id, saved)
@@ -1146,6 +1190,9 @@ def cmd_export(a) -> int:
         return 0
     print(f"export: {len(todo)} component(s) into {a._name}: {', '.join(todo)}", flush=True)
     a.from_phase = 3
+    # An add stopped before its parse landed is dropped here, its status put back, before the
+    # status is read below (`_settle_cut_short_add`).
+    pending = _settle_cut_short_add(a)
     unfinished = _pipeline_status(a.version_id) not in (None, "complete")
     closed = []
     # A component of a layer the version did not parse: that layer joins the model first, in the
@@ -1163,8 +1210,6 @@ def cmd_export(a) -> int:
         if not todo:
             return 2
     added = [c for c in todo if c not in in_model]
-    from incremental import extend
-    pending = extend.load_pending(a.version_id)
     if added or pending:
         # A layer joins the model first (or an add cut short is finished first).
         from incremental.staged import has_documents, layers_to_add, model_layers as _model_layers

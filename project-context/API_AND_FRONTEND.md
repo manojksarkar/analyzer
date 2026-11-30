@@ -338,7 +338,17 @@ generated yet), `reexport` (again), `resume` (after a crash). Human guide:
   **Recovery**: the capture is stored before the parse (`parse_snapshots` row `add_layers_pending`)
   and reused by a retry or `resume` (which checks it before anything else); `reexport` is refused
   while it exists; it is removed once the add finishes, or when its parse fails (nothing changed).
-  Proved: an add killed mid-parse, then `resume`, equals the one-run model.
+  Proved: an add killed mid-parse, then `resume`, equals the one-run model. **Where it stopped**
+  (2026-11-30, `extend.cut_short_at`, read from the database): Phase 1 writes the model in one
+  transaction at its end, so rows whose fingerprints equal the capture's = stopped in the parse
+  (`BEFORE_PARSE`) — `analyzer._settle_cut_short_add` drops the note and puts the status back
+  (`extend.drop_pending`) when no writer holds the version, and `export`/`reexport` go on with no
+  parse (the new layer's components stay cut short: `resume` adds the layer later); the stored parse
+  (`functions.json`, `globalVariables.json`) holding the model's keys = `PARSED` — `_layers_adder`
+  skips Phase 1 and goes on from Phase 2 when that parse covers every layer the run needs; anything
+  else (`PARSE_UNSTORED`, incl. Phase 1's `func_keys.json` naming functions the stored parse lacks)
+  parses again, as before. Before, every run after a stop parsed again — a web Stop kills the tree
+  (`taskkill /F /T`), so the note always stayed.
 - **Routes** (`api/routes/version_components.py`): `GET /projects/{pid}/versions/{vid}/components`
   (components, counts, `run` with `alive`/`stopped`); `POST …/versions/{vid}/documents/generate
   {components}` → 202, a job `mode: "export"` (`RENDER_MODES` = reexport + export: never "the project's
