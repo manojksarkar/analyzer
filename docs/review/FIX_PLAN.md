@@ -16,16 +16,16 @@ Rules to agree: [RULE_DECISIONS](RULE_DECISIONS.md).
 
 ## To verify
 
-One run checks all seven: branch `fix/review-rules` (develop is in it), generated with `--full`
+One run checks all seven: `develop` (since 2026-12-01), generated with `--full`
 (Fresh run in the app). An incremental run keeps the old parse for the files it does not re-read.
 
 | Issue | Branch | What to check on the run |
 |---|---|---|
-| SWE3-008 | `fix/review-rules` | A `case` or `if` on a name from a header that is not found keeps both arrows |
-| SWE3-012 | `fix/review-rules` | The log lists each branch drawn without its arrow (`branch missing: file:line function`): read the list |
-| SWE3-017 | `fix/review-rules` | Code under an `#if` that the build's `-D` flags turn on is there. Needs that commit's `compile_commands.json` |
-| SWE3-025 | `fix/review-rules` | `DeleteSomething`, and methods that write their own members, are In. If `VOID` is a typedef they stay `Out: returns a value (VOID)`: a separate fix |
-| SWE3-028 | `fix/review-rules` | A virtual call reaches the overrides below it; the function is in the right unit's interface table |
+| SWE3-008 | develop | A `case` or `if` on a name from a header that is not found keeps both arrows |
+| SWE3-012 | develop | The log lists each branch drawn without its arrow (`branch missing: file:line function`): read the list |
+| SWE3-017 | develop | Code under an `#if` that the build's `-D` flags turn on is there. Needs that commit's `compile_commands.json` |
+| SWE3-025 | develop | `DeleteSomething`, and methods that write their own members, are In. If `VOID` is a typedef they stay `Out: returns a value (VOID)`: a separate fix |
+| SWE3-028 | develop | A virtual call reaches the overrides below it; the function is in the right unit's interface table |
 | SWE3-026 | develop | Calls through `->` appear in dynamic behaviour; the log lists every call not linked |
 | SWE3-027 | develop | A call through a function pointer reaches the functions stored in it |
 

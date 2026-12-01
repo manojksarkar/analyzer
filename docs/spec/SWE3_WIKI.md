@@ -138,11 +138,12 @@ Appendix A  Design Guideline
 
 <table style="width:100%; table-layout:fixed">
 <tr><th width="130" style="width:130px">ID</th><th width="200" style="width:200px">Rule</th><th>Details</th></tr>
-<tr><td rowspan="5" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UI-01</b></td><td rowspan="5" valign="middle" style="vertical-align:middle"><b>Which rows</b></td><td>1. One table per unit that has a source file; one row per public function and public global of the unit, from its <code>.cpp</code> and its <code>.h</code></td></tr>
-<tr><td>2. Public means another unit uses it: a function another unit calls, or whose address sits in a table of function pointers outside any function; a global another unit reads or writes</td></tr>
+<tr><td rowspan="6" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UI-01</b></td><td rowspan="6" valign="middle" style="vertical-align:middle"><b>Which rows</b></td><td>1. One table per unit that has a source file; one row per public function and public global of the unit, from its <code>.cpp</code> and its <code>.h</code></td></tr>
+<tr><td>2. Public means another unit uses it: a function another unit calls, by name or through a function pointer (SWE3-UI-01.6), or whose address sits in a table of function pointers outside any function; a global another unit reads or writes</td></tr>
 <tr><td>3. No marking decides: <code>PUBLIC</code>, <code>PRIVATE</code>, <code>PROTECTED</code>, <code>public:</code>, <code>private:</code> are ignored</td></tr>
 <tr><td>4. No row: a file-scope <code>static</code> variable; an <code>extern</code> declaration (the defining unit's row stands for it); types and macros (they are in the unit header)</td></tr>
-<tr><td>5. An entry point nothing calls by name (an ISR, a callback) is private unless a table holds its address; a run of one layer cannot see the layer above calling in</td></tr>
+<tr><td>5. An entry point nothing calls, by name or through a pointer (an ISR), is private unless a table holds its address; a run of one layer cannot see the layer above calling in</td></tr>
+<tr><td>6. A call through a function pointer (a struct field, a variable, an array, a parameter) is a call to every function stored in it anywhere: assigned, in an initializer, passed for that parameter, or copied from another pointer. By field, not by object: every <code>ops-&gt;read</code> is one pointer</td></tr>
 <tr><td rowspan="5" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UI-02</b></td><td rowspan="5" valign="middle" style="vertical-align:middle"><b>Order and Interface ID</b></td><td>1. Functions first, then globals; the ID column counts <code>01</code>, <code>02</code>, <code>03</code> … with no gap</td></tr>
 <tr><td>2. <code>IF_&lt;LAYER&gt;_&lt;GROUP&gt;_&lt;UNIT&gt;_&lt;NN&gt;</code>: each part is the name in capitals, letters only; the layer keeps its digits (<code>Flash Core</code> → <code>FLASHCORE</code>)</td></tr>
 <tr><td>3. <code>&lt;NN&gt;</code> counts per unit, <code>.cpp</code> and <code>.h</code> together: functions by file and line, then globals</td></tr>
@@ -155,10 +156,11 @@ Appendix A  Design Guideline
 <tr><td>2. Data Range: one range per Data Type line, in the same order, then <code>return: range</code>; <code>NA</code> for <code>void</code> and for no parameters</td></tr>
 <tr><td>3. A range is looked up by type name, in this layer's data dictionary (see Reference); a typedef follows the type it stands for (<code>Lba_t</code> → <code>uint32_t</code> → <code>0-0xFFFFFFFF</code>)</td></tr>
 <tr><td>4. Structs, unions, pointers and floats are <code>NA</code> on purpose</td></tr>
-<tr><td rowspan="4" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UI-05</b></td><td rowspan="4" valign="middle" style="vertical-align:middle"><b>Direction(In/Out): the first that matches</b></td><td>1. The name holds the whole word <code>set</code> → <code>In</code>, even when it returns a value; else the whole word <code>get</code> → <code>Out</code> (camelCase and snake_case are split into words; <code>isSet</code> matches too)</td></tr>
-<tr><td>2. Else a return value (not <code>void</code>) → <code>Out</code>, even when it also writes a global</td></tr>
-<tr><td>3. Else: writes a global, itself or through a function it calls → <code>In</code>; otherwise <code>Out</code></td></tr>
-<tr><td>4. A global row: always <code>In/Out</code></td></tr>
+<tr><td rowspan="5" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UI-05</b></td><td rowspan="5" valign="middle" style="vertical-align:middle"><b>Direction(In/Out): the first that matches</b></td><td>1. The name holds the whole word <code>set</code> → <code>In</code>; else the word <code>get</code> → <code>Out</code> (camelCase and snake_case are split into words)</td></tr>
+<tr><td>2. Else it returns a value (not <code>void</code>) → <code>Out</code></td></tr>
+<tr><td>3. Else it writes a global, a member variable of its own object, or what a pointer or reference parameter points at (<code>pNode-&gt;a = 1;</code>) → <code>In</code>; otherwise <code>Out</code></td></tr>
+<tr><td>4. A write counts when it is made directly or through a local pointer or reference it points there (<code>T* p = &amp;g_tab[i]; p-&gt;a = 1;</code>); one to a global or a member also when a function it calls makes it. A <code>static</code> member is a global; another object's member counts only through a parameter; moving the pointer (<code>p = p-&gt;next</code>) writes nothing</td></tr>
+<tr><td>5. A global row: always <code>In/Out</code></td></tr>
 <tr><td rowspan="5" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UI-06</b></td><td rowspan="5" valign="middle" style="vertical-align:middle"><b>Source/Destination and Interface Type</b></td><td>1. Function: every other unit that calls it (callers only, not the units it calls), as <code>Component/Unit</code>, A–Z; the same as its arrows in the unit diagram (SWE3-SD-03)</td></tr>
 <tr><td>2. Published only through a pointer table: the unit that registers it; nobody: <code>-</code></td></tr>
 <tr><td>3. Written without the layer, hyphens kept: <code>Flash-Core/Map</code>, where headings show spaces</td></tr>
@@ -180,14 +182,15 @@ Appendix A  Design Guideline
 <tr><td>4. After its own flowchart, one for each private function it calls directly, drawn once per unit, under the first public function that calls it</td></tr>
 <tr><td>5. A private function called only by another private function has no flowchart</td></tr>
 <tr><td>6. Risk <code>Medium</code>, Capacity(Density) <code>Common</code> (SWE3-FX-01)</td></tr>
-<tr><td rowspan="8" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-FD-02</b></td><td rowspan="8" valign="middle" style="vertical-align:middle"><b>The flowchart</b></td><td>1. The shape comes from the code: an oval for Start and End, a diamond for a decision with Yes/No, a box for everything else</td></tr>
-<tr><td>2. The LLM writes only the box labels; without the LLM a box shows its own source text</td></tr>
+<tr><td rowspan="9" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-FD-02</b></td><td rowspan="9" valign="middle" style="vertical-align:middle"><b>The flowchart</b></td><td>1. The shape comes from the code: an oval for Start and End, a diamond for a decision with Yes/No, a box for everything else</td></tr>
+<tr><td>2. The LLM writes only the box labels; without the LLM a box shows its own source text. A box's code leaves out comments, <code>#if</code> lines and the branch the build leaves out</td></tr>
 <tr><td>3. Every call in a box is written <code>Name()</code>; a call the label dropped is added as <code>Calls: X()</code></td></tr>
 <tr><td>4. A header that cannot be found removes no branch, except an <code>#if</code> on one of its macros</td></tr>
 <tr><td>5. Too tall for a page: split across pages, not shrunk</td></tr>
 <tr><td>6. A <code>return</code>, <code>break</code>, <code>continue</code> or <code>goto</code> ends its branch, also inside an extra <code>{ }</code> block: its box has no arrow on to the next step; a <code>continue</code> goes back to its loop, also from a <code>switch</code> case</td></tr>
 <tr><td>7. A switch: each arrow shows only the case's constant (<code>eREAD</code>, not <code>case Type::eREAD</code>), in the middle of the arrow; cases that go to one box share one arrow, a constant per line</td></tr>
 <tr><td>8. An empty branch -- <code>{ }</code>, or one an <code>#if</code> whose macro is off empties -- still has its arrow, to the next step; a loop with an empty body loops on its own condition</td></tr>
+<tr><td>9. A label keeps its box's code: a decision's or a loop's label names every number of its code but 0 and 1, every constant name (<code>MAX_RETRY</code>, <code>eREAD</code>), and no number the code does not have; two boxes whose code differs never share a label. A label that breaks either shows the box's own source text (<code>Check: retry &gt; 3?</code>)</td></tr>
 <tr><td rowspan="4" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-FD-03</b></td><td rowspan="4" valign="middle" style="vertical-align:middle"><b>Input Name and Output Name</b></td><td>1. Input Name: the first parameter's name; with no named parameter, the first global it writes, else reads; nothing: <code>&lt;Function&gt; input</code></td></tr>
 <tr><td>2. Output Name: a plain name on the <code>return</code> line; else the return type, unless a basic one (<code>int</code>, <code>bool</code>, …); else the first global it writes, then reads; else <code>&lt;Function&gt; result</code>. <code>TRUE</code>/<code>FALSE</code> returns give <code>TRUE/FALSE</code></td></tr>
 <tr><td>3. Tidied: <code>g_</code>, <code>s_</code>, <code>t_</code> dropped, underscores to spaces, a capital first (<code>g_entry_count</code> → <code>Entry count</code>)</td></tr>
@@ -328,7 +331,7 @@ Agreed, not built yet. Until then, the rule says what the document does today.
 
 | Word | Means |
 |---|---|
-| public | used from another unit: a function another unit calls, a global another unit reads or writes (SWE3-UI-01) |
+| public | used from another unit: a function another unit calls, by name or through a function pointer, a global another unit reads or writes (SWE3-UI-01) |
 | private | not public: no row in the interface table, no heading |
 | interface | a public function or global: one row of the interface table |
 | entry | a public function's sub-section, its table and flowchart(s) (SWE3-FD-01) |
@@ -363,7 +366,7 @@ Layers, groups and components are set in the project settings; a unit comes from
 |---|---|
 | the C++ source | everything below follows from it |
 | layers, groups, components (folders) | which documents, sections and units there are; the IDs (SWE3-DOC-01, SWE3-DOC-03, SWE3-UI-02) |
-| macros, per layer | which `#if` branches count (SWE3-SD-01, SWE3-FD-02) |
+| macros, per layer, on top of the build's `-D` flags (`compile_commands.json`) | which `#if` branches count (SWE3-SD-01, SWE3-FD-02) |
 | include paths | which headers are found (SWE3-FD-02) |
 | the data dictionary | Data Range (SWE3-UI-04) |
 | file name patterns to skip | which files are read (SWE3-DOC-04) |
@@ -377,3 +380,7 @@ Layers, groups and components are set in the project settings; a unit comes from
 
 **V1, 2026-11-05:** 28 rules. A rule changes only when the teams agree it. Its ID never changes: a new rule
 takes the next free number of its section, and a removed rule stays in its table, struck through.
+
+**V2, 2026-12-01:** a call through a function pointer is a call (SWE3-UI-01.2, .5, .6); a write to its own
+members, or through a pointer or reference parameter, makes a function `In` (SWE3-UI-05.3, .4); a box's
+code leaves out comments and `#if` lines (SWE3-FD-02.2); a label keeps its box's code (SWE3-FD-02.9).

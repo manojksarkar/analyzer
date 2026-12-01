@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-01 | SWE3_WIKI V2 committed; `feat/armclang-toolchain` in develop | [17](17-2026-11-26b.md) |
 | 2026-11-30 | An add of a layer that was stopped costs no parse when none is needed | [17](17-2026-11-26b.md) |
 | 2026-11-28b | A flowchart box holds no `#if` line, nor the branch the build leaves out | [17](17-2026-11-26b.md) |
 | 2026-11-28 | A flowchart box holds its code without comments, cut where libclang says | [17](17-2026-11-26b.md) |
