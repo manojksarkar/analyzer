@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-01b | UT export brought onto develop with nothing else changing (branch `feat/ut-export-v2`, not merged) | [17](17-2026-11-26b.md) |
 | 2026-12-01 | SWE3_WIKI V2 committed; `feat/armclang-toolchain` in develop | [17](17-2026-11-26b.md) |
 | 2026-11-30 | An add of a layer that was stopped costs no parse when none is needed | [17](17-2026-11-26b.md) |
 | 2026-11-28b | A flowchart box holds no `#if` line, nor the branch the build leaves out | [17](17-2026-11-26b.md) |
@@ -70,6 +71,8 @@
 | 2026-10-29 | The web app shows how a version was made: Versions → View runs | [15](15-2026-10-07h.md) |
 | 2026-10-28b | A version records, run by run, the server settings it was made with -- no secret | [15](15-2026-10-07h.md) |
 | 2026-10-28 | The log says which LLM lane answered each call, and what `parseWorkers: "auto"` became | [15](15-2026-10-07h.md) |
+| 2026-10-15b | UT export: a return inside a spliced callee is reached by running the function, and its case expects the function's own return | [17](17-2026-11-26b.md) |
+| 2026-10-15 | UT export onto the speed branch: the target format (one test-case file per unit, one hierarchy.json) and solved input values | [17](17-2026-11-26b.md) |
 | 2026-10-14k | Phase 1's summary names every header libclang could not find, with how many files asked for it | [15](15-2026-10-07h.md) |
 | 2026-10-14j | The 502 in review after the descriptions: the Input / Output Names prompt fits the token window, a failed attempt names its prompt's size, and with lanes a 502 counts | [15](15-2026-10-07h.md) |
 | 2026-10-14i | A `case` whose constant comes from a header libclang cannot find keeps its branch in the flowchart and in the test steps | [15](15-2026-10-07h.md) |

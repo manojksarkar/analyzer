@@ -98,12 +98,11 @@ newer entry and the code win.
   [SWE3_RULE_DETAILS.md](project-context/SWE3_RULE_DETAILS.md); decisions BACKLOG S3-10, S3-14…19; with the extension fix (S3-13);
   review triage: four verdicts, Defect / Gap / Expected / Incorrect observation (2026-11-26) ([REVIEW_TRIAGE_SPEC](docs/spec/REVIEW_TRIAGE_SPEC.md)).
 - **Review SWE3_V4, V5**: [fix plan](docs/review/FIX_PLAN.md) -- of 31, 13 verified, 7 to verify (all in develop since 2026-12-01), 5 open, 6 nothing to do. The agreed rule text is SWE3_WIKI V2.
-- **The build's target flags and the Arm compiler** (2026-11-25b, `feat/armclang-toolchain`, in develop 2026-12-01): `-mcpu` & co. from `compile_commands.json`, checked with libclang; `armCompiler.path` (config.local.json) adds the compiler's header folders and macros. [PARSE_AND_DERIVE](project-context/PARSE_AND_DERIVE.md) §10 "Target args"; [SETUP](docs/SETUP.md) §3.
+- **UT export** (2026-12-01b, `feat/ut-export-v2` from develop, not merged): UT test-case files, nothing in SWE.3/SWE.4 changes -- [UT_EXPORT.md](project-context/UT_EXPORT.md).
 - **The database-native pipeline (doc 10) has landed.** The model lives only in the database, keyed by
   version id; `model/*.json` is no longer a store, and a phase without `--version-id` refuses to run.
-- The status boards that used to head this file (2026-07-20, 2026-08-14) are kept, unchanged, in
-  [history/STATUS_BOARDS.md](project-context/history/STATUS_BOARDS.md). **They are not current** — the
-  doc-10 work they call "planned, not started" is done; treat their other open items as unverified.
+- The status boards that used to head this file (2026-07-20, 2026-08-14), unchanged, in [history/STATUS_BOARDS.md](project-context/history/STATUS_BOARDS.md):
+  **not current** — the doc-10 work they call "planned, not started" is done; treat their other open items as unverified.
 
 ## The project in one screen
 
@@ -203,7 +202,7 @@ The big shifts since most of §1–§24 were written. Each names its dated entry
 |---|---|
 | get the whole picture | [ARCHITECTURE.md](project-context/ARCHITECTURE.md), then [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md); the [timeline](project-context/history/TIMELINE.md) for what changed since |
 | change parsing, the model or the LLM descriptions (Phases 1–2) | [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md), [CORE_AND_LLM.md](project-context/CORE_AND_LLM.md); skill `engine-dev` |
-| change a view, a flowchart, a behaviour diagram or a document (Phases 3–4) | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md); skill `engine-dev`, `engine-flowchart` or `engine-behaviour`; the rules each document section follows: [SWE3_WIKI](docs/spec/SWE3_WIKI.md) (rule ids per section), [SWE4_WIKI](docs/spec/SWE4_WIKI.md) |
+| change a view, a flowchart, a behaviour diagram, the UT export or a document (Phases 3–4) | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md), [UT_EXPORT.md](project-context/UT_EXPORT.md); skill `engine-dev`, `engine-flowchart` or `engine-behaviour`; the rules each document section follows: [SWE3_WIKI](docs/spec/SWE3_WIKI.md) (rule ids per section), [SWE4_WIKI](docs/spec/SWE4_WIKI.md) |
 | change a CLI flag or the config | [CLI_AND_CONFIG.md](project-context/CLI_AND_CONFIG.md), [docs/CLI_COMMANDS.md](docs/CLI_COMMANDS.md) |
 | work on incremental runs, baselines, reuse, the narrowed parse | [INCREMENTAL.md](project-context/INCREMENTAL.md); skill `engine-flowchart` |
 | work on the database or storage | [docs/design/DB_SCHEMA.md](docs/design/DB_SCHEMA.md), [PRODUCTION_REDESIGN.md](project-context/PRODUCTION_REDESIGN.md), [docs/production-redesign/](docs/production-redesign/) 07–10 |
@@ -219,6 +218,7 @@ The big shifts since most of §1–§24 were written. Each names its dated entry
 | [ARCHITECTURE.md](project-context/ARCHITECTURE.md) | §1 What this project does · §2 Top-level layout · §3 The 4-phase pipeline · §15 Test fixture — `SampleCppProject/` · §20 Dependencies · §21 End-to-end code flow — single command, full pipeline |
 | [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md) | §10 Phase 1 — `engine/parser.py` · §11 Phase 2 — `engine/model_deriver.py` |
 | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md) | §12 Phase 3 — `engine/run_views.py` + `engine/views/` · §13 The flowchart engine — `engine/flowchart/` · §14 Phase 4 — `engine/docx_exporter.py` |
+| [UT_EXPORT.md](project-context/UT_EXPORT.md) | the `utExport` view: the UT test-case files, solved values, the target format, why it never costs SWE.3 or SWE.4 |
 | [SWE3_RULE_DETAILS.md](project-context/SWE3_RULE_DETAILS.md) | the details of each SWE3_WIKI section that the rule book leaves out, by section |
 | [CLI_AND_CONFIG.md](project-context/CLI_AND_CONFIG.md) | §5 CLI — `run.py` · §6 Config — `engine/config/config.defaults.json` |
 | [CORE_AND_LLM.md](project-context/CORE_AND_LLM.md) | §7 `engine/core/` — infrastructure layer · §8 `engine/llm_core/` — unified LLM client + token-budget toolkit · §9 `engine/utils.py` — analyzer-specific helpers |
@@ -239,7 +239,7 @@ so neighbouring files can overlap by a few days — search the date tag.
 | File | Entries |
 |---|---|
 | [TIMELINE.md](project-context/history/TIMELINE.md) | **every dated change in one line, newest first — start here** |
-| [17-2026-11-26b.md](project-context/history/17-2026-11-26b.md) | from 2026-11-26b — **the newest: new entries go at the top** |
+| [17-2026-11-26b.md](project-context/history/17-2026-11-26b.md) | from 2026-11-26b — **the newest: new entries go at the top**; at its end, `feat/ut-export`'s 2026-10-15 … 2026-10-15b |
 | [16-2026-10-30.md](project-context/history/16-2026-10-30.md) | 2026-10-30 … 2026-11-26 |
 | [15-2026-10-07h.md](project-context/history/15-2026-10-07h.md) | 2026-10-07h … 2026-10-29b |
 | [14-2026-10-05r.md](project-context/history/14-2026-10-05r.md) | 2026-10-05r … 2026-10-07g |

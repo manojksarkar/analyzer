@@ -382,6 +382,10 @@ Wraps the **real flowchart engine** under `engine/flowchart/`. Steps:
 
 ---
 
+### View 5: `utExport` — [engine/views/ut_export.py](../engine/views/ut_export.py) (SWE.4)
+
+The UT test-case files from `test_specs.json`: [UT_EXPORT.md](UT_EXPORT.md).
+
 ## 13. The flowchart engine — `engine/flowchart/`
 
 A self-contained C++ → Graphviz **DOT** CFG generator (switched from Mermaid
