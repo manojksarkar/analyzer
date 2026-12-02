@@ -115,7 +115,8 @@ def _whole(model, flowcharts, labels=None):
                     node["label"] = text
     specs = build_specs(model, _config(["Ext", "Sig"]), cfgs_from_entries(files), verbose=False)
     return (json.dumps(specs, indent=2),
-            json.dumps(ut_export.build(specs, {}, _config(["Ext", "Sig"])), indent=2))
+            json.dumps(ut_export.build(specs, {}, _config(["Ext", "Sig"]), cfgs=cfgs_from_entries(files)),
+                       indent=2))
 
 
 @pytest.fixture
@@ -329,6 +330,20 @@ class TestTheDeriver:
         models = svc.ModelAccess(artifacts=copy.deepcopy(MODEL))
         models.artifact("functions")[REFINE]["description"] = "Held."
         assert rd.model_of(models, conn, "v1")["functions"][REFINE]["description"] == "Held."
+
+
+class TestAUtFailure:
+    def test_it_costs_the_swe4_specs_nothing(self, conn, monkeypatch):
+        """A save whose UT export fails still re-derives the SWE.4 specs; only the UT row stays
+        as it was, and is not reported rebuilt -- so the export guard keeps calling it stale."""
+        def broken(*_a, **_k):
+            raise ValueError("a path the solver cannot walk")
+        monkeypatch.setattr(ut_export, "build", broken)
+        ut_before = _row(conn, "G/ut_export.json")
+        _correct(conn, REFINE, "N2", "Check: the input is negative?")
+        assert rd.rederive(conn, "v1", "Sig", MODEL) == ["testSpecs"]
+        assert "Check whether the input is negative." in _texts(_spec(conn, "refine"))
+        assert _row(conn, "G/ut_export.json") == ut_before
 
 
 class TestTheSave:
