@@ -5,7 +5,7 @@
 > is full. Contract [UT_EXPORT_SPEC](../docs/spec/UT_EXPORT_SPEC.md), status
 > [UT_EXPORT_READINESS](../docs/spec/UT_EXPORT_READINESS.md), templates `docs/spec/ut_templates/`,
 > checker `tools/check_ut_json.py`. History: 2026-10-15, 2026-10-15b (the first build, branch
-> `feat/ut-export`), 2026-12-01b (`feat/ut-export-v2`, from develop, not merged).
+> `feat/ut-export`), 2026-12-01b (`feat/ut-export-v2`, from develop), 2026-12-02 (in develop).
 
 ## What it writes
 

@@ -98,7 +98,7 @@ newer entry and the code win.
   [SWE3_RULE_DETAILS.md](project-context/SWE3_RULE_DETAILS.md); decisions BACKLOG S3-10, S3-14…19; with the extension fix (S3-13);
   review triage: four verdicts, Defect / Gap / Expected / Incorrect observation (2026-11-26) ([REVIEW_TRIAGE_SPEC](docs/spec/REVIEW_TRIAGE_SPEC.md)).
 - **Review SWE3_V4, V5**: [fix plan](docs/review/FIX_PLAN.md) -- of 31, 13 verified, 7 to verify (all in develop since 2026-12-01), 5 open, 6 nothing to do. The agreed rule text is SWE3_WIKI V2.
-- **UT export** (2026-12-01b, `feat/ut-export-v2` from develop, not merged): UT test-case files, nothing in SWE.3/SWE.4 changes -- [UT_EXPORT.md](project-context/UT_EXPORT.md).
+- **UT export** (2026-12-01b, `feat/ut-export-v2`, in develop 2026-12-02): UT test-case files, nothing in SWE.3/SWE.4 changes -- [UT_EXPORT.md](project-context/UT_EXPORT.md).
 - **The database-native pipeline (doc 10) has landed.** The model lives only in the database, keyed by
   version id; `model/*.json` is no longer a store, and a phase without `--version-id` refuses to run.
 - The status boards that used to head this file (2026-07-20, 2026-08-14), unchanged, in [history/STATUS_BOARDS.md](project-context/history/STATUS_BOARDS.md):

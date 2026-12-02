@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-02 | UT export in develop | [17](17-2026-11-26b.md) |
 | 2026-12-01b | UT export brought onto develop with nothing else changing (branch `feat/ut-export-v2`, not merged) | [17](17-2026-11-26b.md) |
 | 2026-12-01 | SWE3_WIKI V2 committed; `feat/armclang-toolchain` in develop | [17](17-2026-11-26b.md) |
 | 2026-11-30 | An add of a layer that was stopped costs no parse when none is needed | [17](17-2026-11-26b.md) |
