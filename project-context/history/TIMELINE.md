@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-03 | SWE.4: a pointer declared through a typedef is a pointer (BACKLOG S4-5) | [17](17-2026-11-26b.md) |
 | 2026-12-02 | UT export in develop | [17](17-2026-11-26b.md) |
 | 2026-12-01b | UT export brought onto develop with nothing else changing (branch `feat/ut-export-v2`, not merged) | [17](17-2026-11-26b.md) |
 | 2026-12-01 | SWE3_WIKI V2 committed; `feat/armclang-toolchain` in develop | [17](17-2026-11-26b.md) |

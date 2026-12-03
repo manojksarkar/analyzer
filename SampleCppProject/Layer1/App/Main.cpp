@@ -15,6 +15,7 @@
 #include "Flow/BuildMacros.h"
 #include "Direction/MemberWrites.h"
 #include "Direction/ParamWrites.h"
+#include "Direction/TypedefPointers.h"
 
 PUBLIC int g_globalResult = 0;
 
@@ -181,6 +182,15 @@ PUBLIC int runParamWriteTests() {
     return node.length + buf[0];
 }
 
+// Calls every TypedefPointers function from another unit, so each has a test specification
+// (SWE.4 S4-5: a pointer by typedef). Here each is a mock: `&entry` is what it sets.
+PUBLIC int runTypedefPointerTests() {
+    TpEntry_t entry = {0, 0};
+    tpSetLba(&entry, 7);
+    tpClear(&entry);
+    return tpGetLba(&entry) + tpLoad(3);
+}
+
 PUBLIC int main() {
     int result1 = calculate();
     int result2 = calculateWithCallback();
@@ -198,6 +208,7 @@ PUBLIC int main() {
     int result14 = flowBuildConfig(5);
     int result15 = runMemberWriteTests();
     int result16 = runParamWriteTests();
-    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16;
+    int result17 = runTypedefPointerTests();
+    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17;
     return g_globalResult;
 }

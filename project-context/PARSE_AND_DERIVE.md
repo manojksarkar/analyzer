@@ -355,8 +355,10 @@ reaching a `*`/`&`-SPELLED parameter: it missed typedef pointers and counted poi
 body). Rule 3 reads it after globals and members: `In: writes through parameter(s) …`.
 Not followed: a parameter passed on to a function that writes it (`clear(p)`), and a copy
 of a pointer read from the object (`T* q = p->next;`). SWE.4's Expected Results reads the
-same field (`test_specs._out_parameter_entries`), but `_is_out_parameter` still reads the
-spelling, so a typedef-pointer parameter stays an Input there. Fixture
+same field (`test_specs._out_parameter_entries`); since 2026-12-02 (S4-5) its
+`_is_out_parameter(param, dd)` follows a typedef down the data dictionary
+(`_typedef_chain`), so a typedef-pointer parameter is an output there too, and Test Steps'
+mock side (`test_steps._is_out_param_type`) reads the same rule. Fixture
 `Direction/ParamWrites.{h,cpp}`; `MwTable::mwCopyTo(MwTable& other)` is now In.
 
 Limits: a constructor is not walked (as for globals); `memset(&m_x, …)` and a class-typed

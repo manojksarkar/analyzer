@@ -310,6 +310,65 @@ def test_a_const_pointer_argument_is_an_input():
             == "Mock function Send() with msg")
 
 
+# S4-5: a mock parameter whose pointer comes from a typedef has no `*` in its type's
+# spelling. With the data dictionary its side is read as the spec's own parameters are.
+TYPEDEF_DD = {"P_Entry": {"kind": "typedef", "underlyingType": "Entry *"},
+              "PC_Entry": {"kind": "typedef", "underlyingType": "const Entry *"}}
+TYPEDEF_SIG = [{"name": "idx", "type": "uint16_t"}, {"name": "e", "type": "P_Entry"}]
+
+
+def test_a_typedef_pointer_argument_is_set_not_passed_in():
+    from views.test_steps import _mock_sentence
+    assert (_mock_sentence("FilReadPage(i, &e);", ["FilReadPage"],
+                           {"FilReadPage": TYPEDEF_SIG}, dd=TYPEDEF_DD)
+            == "Mock function FilReadPage() with i, setting e")
+
+
+def test_a_typedef_pointer_to_const_argument_is_an_input():
+    from views.test_steps import _mock_sentence
+    sigs = {"Send": [{"name": "buf", "type": "PC_Entry"}]}
+    assert (_mock_sentence("Send(&e);", ["Send"], sigs, dd=TYPEDEF_DD)
+            == "Mock function Send() with &e")
+
+
+def _typedef_mock_cfg():
+    return _cfg([("N1", "START", "Start: fn", ""),
+                 ("N2", "ACTION", "FilReadPage(i, &e)", "FilReadPage(i, &e);"),
+                 ("N3", "RETURN", "Return 0", ""), ("NE", "END", "End", "")],
+                [("N1", "N2", None), ("N2", "N3", None), ("N3", "NE", None)])
+
+
+def _typedef_mock_spec():
+    spec = _mock_spec(FilReadPage=TYPEDEF_SIG)
+    spec.update(functionId="F", expected={"globals": [], "outParameters": [],
+                                          "crossUnitCalls": [], "returns": []})
+    spec["precondition"]["mockFunctions"] = ["FilReadPage()"]
+    return spec
+
+
+def test_build_steps_reads_a_typedef_pointer_only_with_the_dictionary():
+    cfg, spec = _typedef_mock_cfg(), _typedef_mock_spec()
+    with_dd = _texts(build_steps(cfg, spec, ["FilReadPage()"], dd=TYPEDEF_DD)[0])["2"]
+    without = _texts(build_steps(cfg, spec, ["FilReadPage()"])[0])["2"]
+    assert with_dd == "Mock function FilReadPage() with i, setting e."
+    assert without == "Mock function FilReadPage() with i, &e."
+
+
+@pytest.mark.parametrize("dynamic", [False, True])
+def test_attach_hands_the_dictionary_down_to_the_mock_clause(dynamic):
+    """test_specs.build passes the model's dictionary to attach and attach_dynamic;
+    each must carry it to build_steps, or a typedef pointer reads as a value again."""
+    from views.test_steps import attach, attach_dynamic
+    spec = _typedef_mock_spec()
+    if dynamic:
+        attach_dynamic({"C": [spec]}, None, {}, {}, {}, cfgs={"F": _typedef_mock_cfg()},
+                       dd=TYPEDEF_DD)
+    else:
+        attach({"U": {"functions": [spec]}}, None, cfgs={"F": _typedef_mock_cfg()},
+               dd=TYPEDEF_DD)
+    assert _texts(spec["testSteps"])["2"] == "Mock function FilReadPage() with i, setting e."
+
+
 def test_nested_call_arguments_do_not_shift_the_out_parameter_position():
     """`Foo(a, Bar(b, c), &out)` has THREE arguments -- splitting on commas would
     read `&out` as the fourth and name the wrong thing."""

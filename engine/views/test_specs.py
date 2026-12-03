@@ -38,23 +38,63 @@ def _test_case_id(func):
     return "TC_" + "".join(ch if ch.isalnum() else "_" for ch in qn)
 
 
-def _is_out_parameter(param):
+def _typedef_chain(type_str, dd):
+    """The spellings a type passes through as its typedefs are followed.
+
+    `P_Node` (`typedef Node* P_Node;`) -> ["P_Node", "Node *"]; a typedef of a typedef
+    adds a link per hop; a type that is no typedef -> [itself]. This is how a pointer
+    declared through a typedef is seen to be one: its own spelling has no `*`.
+
+    Each link is looked up by its base name (`const`, `volatile` and anything from the
+    first `*` or `&` left off) as a bare data-dictionary key, the key `_ranged` reaches
+    through `get_range` here. The match is exact: C and C++ names are case-sensitive,
+    and a wrong answer moves a parameter between Input and Expected Results. Only a
+    typedef entry is followed; it stops at a name the dictionary does not hold, a
+    self-referential alias (`typedef struct { ... } Name;`), a repeat, or ten hops.
+    """
+    t = (type_str or "").strip()
+    chain = []
+    while t and t not in chain and len(chain) <= 10:
+        chain.append(t)
+        base = t.replace("const ", "").replace("volatile ", "")
+        base = base.split("*")[0].split("&")[0].strip()
+        entry = (dd or {}).get(base)
+        if not isinstance(entry, dict) or entry.get("kind") != "typedef":
+            break
+        underlying = (entry.get("underlyingType") or "").strip()
+        if not underlying or underlying == base or underlying == "(opaque)":
+            break
+        t = underlying
+    return chain
+
+
+def _is_out_parameter(param, dd=None):
     """A non-const pointer/reference parameter is an output, not an input.
 
-    The model records no per-parameter write information, so this is the
-    conventional reading of the signature: `T*`/`T&` is written through,
+    The conventional reading of the signature: `T*`/`T&` is written through,
     `const T*`/`const T&` is read. Out-parameters are excluded from Input and
-    asserted in Expected Results instead.
+    asserted in Expected Results instead (only those the body writes: `writesParams`).
 
     A function pointer (`int (*)(int, int)`) is a callback the caller supplies —
     an input — even though its type contains a `*`.
+
+    A pointer declared through a typedef (`typedef Node* P_Node;`, `P_Node p`) has
+    no `*` in its spelling. Given the data dictionary `dd`, such a type is followed
+    down its typedefs (`_typedef_chain`) and the same rule is read off every
+    link: a `*` or `&` in any link makes it a pointer, a function pointer or a
+    `const` in any link keeps it an input (S4-5). A type spelled with its own `*`
+    or `&` is answered from that spelling alone, as before; so is any type when
+    `dd` is None or does not hold the name.
     """
     t = (param.get("type") or "")
+    links = [t]
     if "*" not in t and "&" not in t:
+        links = _typedef_chain(t, dd) if dd else [t]
+        if not any("*" in s or "&" in s for s in links):
+            return False
+    if any("(*" in s.replace(" ", "") for s in links):   # function pointer -> callback
         return False
-    if "(*" in t.replace(" ", ""):     # function pointer -> callback, an input
-        return False
-    return "const" not in t
+    return not any("const" in s for s in links)
 
 
 def _decl(type_str, name):
@@ -323,7 +363,7 @@ def _mock_writeback_entries(func, mocked_ids, functions_data, dd):
         if not callee:
             continue
         for p in callee.get("parameters") or []:
-            if not _is_out_parameter(p):
+            if not _is_out_parameter(p, dd):
                 continue
             fields_read = read_by_type.get(_bare_type(p.get("type")))
             if not fields_read:
@@ -494,7 +534,7 @@ def _out_parameter_entries(func, params, dd):
              "type": p.get("type", ""),
              "text": _ranged(p.get("type", ""), p.get("name", ""), dd)}
             for p in params
-            if _is_out_parameter(p) and p.get("name", "") in written]
+            if _is_out_parameter(p, dd) and p.get("name", "") in written]
 
 
 def _global_name(gid, g):
@@ -537,7 +577,7 @@ def _build_spec(fid, func, unit_key, unit_name, functions_data,
     # ---- Input: the read side of the Precondition, with ranges ------------
     input_entries = []
     for p in params:
-        if _is_out_parameter(p):
+        if _is_out_parameter(p, dd):
             continue          # written through -> an output, asserted in Expected
         input_entries.append({"kind": "parameter", "name": p.get("name", ""),
                               "type": p.get("type", ""),
@@ -688,7 +728,8 @@ def build(model, config, cfgs, *, output_dir=None, verbose=True):
     # Test Steps + the per-return Expected entries come from the flowchart
     # engine's CFG (Phase 3 runs `flowcharts` before `testSpecs` for swe4).
     from .test_steps import attach as _attach_steps
-    filled = _attach_steps(test_specs, output_dir, cfgs) if want_function_specs else 0
+    filled = (_attach_steps(test_specs, output_dir, cfgs, dd=model.get("dataDictionary", {}))
+              if want_function_specs else 0)
     if filled and verbose:
         log("transcribed control flow into steps for %d function(s)" % filled,
             component="testSpecs")
@@ -716,7 +757,8 @@ def build(model, config, cfgs, *, output_dir=None, verbose=True):
         unit_names = {uk: u.get("name", uk.split(KEY_SEP)[-1] if KEY_SEP in uk else uk)
                       for uk, u in units_data.items()}
         dyn_filled = _attach_dynamic(dynamic, output_dir, model.get("functions", {}),
-                                     unit_of, unit_names, cfgs)
+                                     unit_of, unit_names, cfgs,
+                                     dd=model.get("dataDictionary", {}))
         if dyn_filled and verbose:
             log("transcribed %d interaction(s) with unit attribution" % dyn_filled,
                 component="testSpecs")

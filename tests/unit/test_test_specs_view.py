@@ -268,6 +268,68 @@ def test_out_parameter_detection(type_str, is_out):
     assert _is_out_parameter({"type": type_str}) is is_out
 
 
+# S4-5: a pointer declared through a typedef has no `*` in its spelling. The data
+# dictionary holds what the typedef aliases (parser `_typedef_underlying`).
+_TYPEDEF_DD = {
+    "Node": {"kind": "struct", "name": "Node"},
+    "P_Node": {"kind": "typedef", "underlyingType": "Node *"},
+    "NodeHandle": {"kind": "typedef", "underlyingType": "P_Node"},   # a typedef of a typedef
+    "PC_Node": {"kind": "typedef", "underlyingType": "const Node *"},
+    "NodeRef": {"kind": "typedef", "underlyingType": "Node &"},
+    "Callback": {"kind": "typedef", "underlyingType": "void (*)(int)"},
+    "uint32_t": {"kind": "typedef", "underlyingType": "unsigned int"},
+    "Pool::P_Item": {"kind": "typedef", "underlyingType": "Item *"},  # nested in a class
+    "Self_t": {"kind": "typedef", "underlyingType": "Self_t"},         # typedef struct {...} Self_t;
+    "Loop_a": {"kind": "typedef", "underlyingType": "Loop_b"},
+    "Loop_b": {"kind": "typedef", "underlyingType": "Loop_a"},
+}
+
+
+@pytest.mark.parametrize("type_str,is_out", [
+    ("P_Node", True), ("NodeHandle", True), ("NodeRef", True), ("Pool::P_Item", True),
+    ("PC_Node", False),             # what it points at is const: read
+    ("const P_Node", False),        # const anywhere reads as an input, as `Node *const`
+    ("Callback", False),            # a function pointer by typedef: a callback, an input
+    ("uint32_t", False), ("int", False), ("Node", False), ("Self_t", False),
+    ("p_node", False),              # names are case-sensitive
+    ("Unknown_t", False),           # not in the dictionary: the spelling decides
+    ("Loop_a", False),              # a cycle ends the walk
+    ("Node*", True), ("const Node*", False),   # a spelled `*` decides as before
+])
+def test_out_parameter_through_a_typedef(type_str, is_out):
+    assert _is_out_parameter({"type": type_str}, _TYPEDEF_DD) is is_out
+
+
+def test_typedef_pointer_needs_the_data_dictionary():
+    """Without the dictionary there is nothing to follow: the spelling alone decides."""
+    assert _is_out_parameter({"type": "P_Node"}) is False
+    assert _is_out_parameter({"type": "P_Node"}, {}) is False
+
+
+def _typedef_spec(writes_params=()):
+    fn = _fn("f", file="U.cpp", params=[{"name": "p", "type": "P_Node"},
+                                        {"name": "q", "type": "PC_Node"},
+                                        {"name": "n", "type": "int"}],
+             ret="void", iid="IF_01", writes_params=writes_params)
+    units = {"C|U": {"name": "U", "fileName": "U.cpp", "functionIds": ["C|U|f"]}}
+    return _build_test_specs(units, {"C|U|f": fn}, {}, _TYPEDEF_DD)["C|U"]["functions"][0]
+
+
+def test_written_typedef_pointer_is_an_expected_result_not_an_input():
+    """`P_Node p` written through (`p->len = 0`) is asserted in Expected Results and
+    left out of Input, as `Node* p` is; the const one stays an Input."""
+    spec = _typedef_spec(writes_params=["p"])
+    assert [e["name"] for e in spec["input"]["entries"]] == ["q", "n"]
+    assert [e["name"] for e in spec["expected"]["outParameters"]] == ["p"]
+    assert [p["name"] for p in spec["precondition"]["parameters"]] == ["p", "q", "n"]
+
+
+def test_typedef_pointer_never_written_is_not_asserted():
+    spec = _typedef_spec()
+    assert [e["name"] for e in spec["input"]["entries"]] == ["q", "n"]
+    assert spec["expected"]["outParameters"] == []
+
+
 # --- misc ------------------------------------------------------------------
 
 def test_test_case_id_prefers_interface_id(model):

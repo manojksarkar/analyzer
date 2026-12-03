@@ -268,7 +268,7 @@ def _build_dynamic_spec(fid, func, caller_fid, unit_key, unit_name, functions_da
     # ---- Input: the read side of the Precondition, with ranges -------------
     input_entries = []
     for p in params:
-        if _is_out_parameter(p):
+        if _is_out_parameter(p, dd):
             continue          # written through -> an output, asserted in Expected
         input_entries.append({"kind": "parameter", "name": p.get("name", ""),
                               "type": p.get("type", ""),

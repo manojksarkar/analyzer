@@ -26,6 +26,8 @@ import re
 
 from utils import log
 
+from .test_specs import _is_out_parameter
+
 # Edge labels the CFG uses for the two legs of a decision, mapped to the wording
 # the spec asks for. Anything else (switch `case 1`, `default`) passes through.
 _TRUE_LABELS = {"yes", "true"}
@@ -280,16 +282,12 @@ def _split_args(argstr):
     return [t.strip() for t in out if t.strip()]
 
 
-def _is_out_param_type(t):
-    """`T*`/`T&` is written through, `const T*` is read. Mirrors
-    `test_specs._is_out_parameter`, which decides the same question for the
-    function under test; a function pointer is a callback, not an output."""
-    t = t or ""
-    if "*" not in t and "&" not in t:
-        return False
-    if "(*" in t.replace(" ", ""):
-        return False
-    return "const" not in t
+def _is_out_param_type(t, dd=None):
+    """`T*`/`T&` is written through, `const T*` is read; a function pointer is a
+    callback, not an output. The rule `test_specs._is_out_parameter` applies to the
+    function under test, so a mock's side and the spec's own agree -- a typedef
+    pointer (`P_Node`) included, when the data dictionary `dd` is given (S4-5)."""
+    return _is_out_parameter({"type": t or ""}, dd)
 
 
 # ---------------------------------------------------------------------------
@@ -396,7 +394,7 @@ def _comparison(condition, name):
     return "is true"
 
 
-def _mock_facts(raw, name, mock_sigs):
+def _mock_facts(raw, name, mock_sigs, dd=None):
     """What one mocked call takes in, hands back, and is assigned to.
 
       `target`  the variable the call is assigned to -- `int sum = libAdd(a, b);`
@@ -423,7 +421,7 @@ def _mock_facts(raw, name, mock_sigs):
         if not arg:
             continue
         param = sig[pos] if pos < len(sig) else None
-        if param and _is_out_param_type(param.get("type", "")):
+        if param and _is_out_param_type(param.get("type", ""), dd):
             bare = arg.lstrip("&").strip()
             if re.fullmatch(r"[A-Za-z_]\w*", bare):
                 outputs.append(bare)
@@ -471,7 +469,7 @@ def _mock_clause(name, facts, kind, condition="", lead=True):
     return "%s function %s%s" % (cap("Mock"), fn, _with_setting(facts))
 
 
-def _mock_sentence(raw, called, mock_sigs, kind="plain", condition=""):
+def _mock_sentence(raw, called, mock_sigs, kind="plain", condition="", dd=None):
     """The mock clause for one node.
 
     Several ASSIGNED mocks collapse into one parallel pair of lists, which is the
@@ -479,7 +477,7 @@ def _mock_sentence(raw, called, mock_sigs, kind="plain", condition=""):
     exactly one variable; the moment one does not, the lists would differ in
     length and pair silently wrong, so each mock keeps its own clause instead.
     """
-    facts = [(m, _mock_facts(raw, m, mock_sigs)) for m in called]
+    facts = [(m, _mock_facts(raw, m, mock_sigs, dd)) for m in called]
     if len(facts) > 1 and all(f["target"] and not f["outputs"] for _, f in facts):
         names = ", ".join(f["target"] for _, f in facts)
         fns = ", ".join("%s()" % m for m, _ in facts)
@@ -528,7 +526,8 @@ def _label_prefix(node):
     return f"{name}: " if name else ""
 
 
-def _node_text(node, spec, mock_names, is_entry, ctx=None, splice=None, home_unit=""):
+def _node_text(node, spec, mock_names, is_entry, ctx=None, splice=None, home_unit="",
+               dd=None):
     ntype = node.get("type", "")
     label = node.get("label") or node.get("rawCode") or ""
     raw = node.get("rawCode") or ""
@@ -564,7 +563,7 @@ def _node_text(node, spec, mock_names, is_entry, ctx=None, splice=None, home_uni
             base = ""
         else:
             kind, condition = "plain", ""
-        parts.append(_mock_sentence(raw, called, mock_sigs, kind, condition))
+        parts.append(_mock_sentence(raw, called, mock_sigs, kind, condition, dd))
     if not parts:
         return _label_prefix(node) + base
     prefix = _label_prefix(node) + "; ".join(parts)
@@ -620,8 +619,9 @@ def _leg_label(edge_label):
 
 class _Walker:
     def __init__(self, cfg, spec, mock_names, splice=None, home_unit="",
-                 suppress_entry=False, splice_stack=frozenset()):
+                 suppress_entry=False, splice_stack=frozenset(), dd=None):
         self.nodes, self.succ = _index(cfg)
+        self.dd = dd             # the data dictionary: a mock's typedef-pointer parameters
         self.exits = set(cfg.get("exits") or [])
         self.pdom = _post_dominators(self.nodes, self.succ, self.exits)
         self.spec = spec
@@ -747,7 +747,7 @@ class _Walker:
                 idx += 1
                 number = self._add(prefix, idx, node,
                                    _node_text(node, self.spec, self.mock_names, is_entry,
-                                              ctx, self.splice, self.home_unit))
+                                              ctx, self.splice, self.home_unit, self.dd))
                 join = _ipdom(nid, self.pdom)
                 legs = self._branch_targets(nid, join)
                 leg_ctx = ({"SWITCH_HEAD": "switch", "LOOP_HEAD": "loop"}
@@ -763,7 +763,7 @@ class _Walker:
             idx += 1
             self._add(prefix, idx, node,
                       _node_text(node, self.spec, self.mock_names, is_entry, ctx,
-                                 self.splice, self.home_unit))
+                                 self.splice, self.home_unit, self.dd))
             # Walk the callee's own body in beneath this step. Only on a plain
             # node: a branch head numbers its legs off `prefix + [idx]`, which the
             # spliced steps would collide with, so those are attributed but not
@@ -800,7 +800,7 @@ class _Walker:
                 return
         sub = _Walker(cfg, self.spec, self.mock_names, self.splice,
                       info.get("unitName", ""), suppress_entry=True,
-                      splice_stack=self.splice_stack | {info["fid"]})
+                      splice_stack=self.splice_stack | {info["fid"]}, dd=self.dd)
         sub.walk(entry, None, prefix)
         self.steps.extend(sub.steps)
         self.returns.extend(sub.returns)
@@ -853,7 +853,7 @@ class _Walker:
         del before
 
 
-def build_steps(cfg, spec, mock_names=(), splice=None, home_unit=""):
+def build_steps(cfg, spec, mock_names=(), splice=None, home_unit="", dd=None):
     """(steps, returns, write_steps) for one function.
 
     `write_steps` maps a written global / out-parameter name to the step numbers
@@ -864,17 +864,20 @@ def build_steps(cfg, spec, mock_names=(), splice=None, home_unit=""):
     {label, fid, cfg} for each executing cross-unit callee, whose body is walked
     in beneath the step that calls it. Absent for a function spec, which
     therefore renders exactly as it did before.
+
+    `dd`, the data dictionary, lets a mock's typedef-pointer parameter read as the
+    pointer it is (`_is_out_param_type`); without it only a spelled `*`/`&` counts.
     """
     if not cfg or not cfg.get("entry"):
         return [], [], {}
     names = [m[:-2] if m.endswith("()") else m for m in (mock_names or ())]
-    w = _Walker(cfg, spec, names, splice, home_unit)
+    w = _Walker(cfg, spec, names, splice, home_unit, dd=dd)
     w.walk(cfg["entry"], None, [])
     w.resolve_jumps()
     return w.steps, w.returns, w.write_steps
 
 
-def attach(test_specs, output_dir, cfgs=None):
+def attach(test_specs, output_dir, cfgs=None, dd=None):
     """Fill `testSteps` and `expected.returns` on every spec that has a CFG.
 
     Best-effort: a spec whose function has no flowchart keeps its empty lists,
@@ -896,7 +899,8 @@ def attach(test_specs, output_dir, cfgs=None):
             if not cfg:
                 continue
             steps, returns, write_steps = build_steps(
-                cfg, spec, (spec.get("precondition") or {}).get("mockFunctions", ()))
+                cfg, spec, (spec.get("precondition") or {}).get("mockFunctions", ()),
+                dd=dd)
             if steps:
                 spec["testSteps"] = steps
                 spec["expected"]["returns"] = returns
@@ -938,7 +942,8 @@ def _splice_map(spec, cfgs, functions_data, unit_of, unit_names):
             if len(entries) == 1}
 
 
-def attach_dynamic(dynamic, output_dir, functions_data, unit_of, unit_names, cfgs=None):
+def attach_dynamic(dynamic, output_dir, functions_data, unit_of, unit_names, cfgs=None,
+                   dd=None):
     """Fill `testSteps` and `expected.returns` on every dynamic behaviour spec.
 
     Same CFG pass as `attach`, with one difference: an executing cross-unit
@@ -959,7 +964,7 @@ def attach_dynamic(dynamic, output_dir, functions_data, unit_of, unit_names, cfg
             splice = _splice_map(spec, cfgs, functions_data, unit_of, unit_names)
             steps, returns, write_steps = build_steps(
                 cfg, spec, (spec.get("precondition") or {}).get("mockFunctions", ()),
-                splice, spec.get("unitName", ""))
+                splice, spec.get("unitName", ""), dd=dd)
             if not steps:
                 continue
             spec["testSteps"] = steps
