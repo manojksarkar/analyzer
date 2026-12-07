@@ -86,6 +86,10 @@ where an entry has several values, they are separated by commas on the same line
   through a pointer, a struct field. Written the same way, one entry each.
 - **Excluded:** out-parameters, write-only globals, and `void` mocks. They have no value to set — they are
   outputs, and belong in Expected Results.
+- **A pointer named through a typedef is a pointer.** `P_Node p`, with `typedef Node* P_Node;`, counts as
+  `Node* p`: an out-parameter, so it belongs in Expected Results, not Input. A typedef of a pointer to
+  `const` (`typedef const Node* PC_Node;`) stays an Input. Only a typedef in the project's own code is
+  followed: one from an outside header (SDK, compiler) is read as written, so it stays an Input.
 - Each entry is written `type variable[start value-end value]`, a mock as `type name()[start value-end value]`.
 - A type with no meaningful range, such as a pointer or a struct, is written without brackets.
 - **No descriptions.** The entry is the typed input and its range, nothing else.
@@ -156,7 +160,7 @@ used for.
 
 - **`with` is inputs, `setting` is outputs**, and the side is read off the **callee's signature**, never the
   call text: `&e` is a slot the stub fills, not a value the tester supplies. `const T*` and function-pointer
-  parameters are inputs. A `T*` the callee only reads is still misread as an output — the same weakness the
+  parameters are inputs. A typedef of a pointer counts as the pointer it names. A `T*` the callee only reads is still misread as an output — the same weakness the
   spec's own out-parameter rule has.
 - **Several mocks in one step pair by position**, so the two lists stay in source order and must be the same
   length. If one of them names no variable, each mock takes its own clause instead:
