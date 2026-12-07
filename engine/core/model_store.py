@@ -72,6 +72,9 @@ _FN_PAYLOAD_FIELDS = (
     # Direction (SWE3-UI-05): the own object's member variables a method writes and the
     # methods it calls on that object. Dropped here, every class method reads as Out again.
     "writesMembers", "selfCallIds",
+    # A return written as a typedef of void (`VOID`): no value, for Direction rule 2 and the
+    # Output Name (S3-23). Dropped here, a VOID function reads `Out: returns a value` again.
+    "returnsVoid",
 )
 # `description` is LLM-generated (llm.enrichment.variableEnrichment) and renders in the DOCX
 # unit-header table, so losing it costs real document content — yet it was absent here, so

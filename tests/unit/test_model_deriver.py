@@ -210,6 +210,17 @@ class TestEnrichBehaviourNames:
         })
         assert "SensorData" in f["outputName"] or "Sensordata" in f["outputName"]
 
+    def test_a_typedef_of_void_is_no_output_name(self):
+        """`VOID` (S3-23, SWE3-FD-03 row 2): no value, so the Output Name is the global it
+        writes -- not a label made of the word VOID."""
+        gvars = {"g1": {"qualifiedName": "g_vrCount"}}
+        f = self._run({
+            "parameters": [{"name": "v", "type": "int"}],
+            "returnType": "VOID", "returnsVoid": True, "returnExpr": "",
+            "writesGlobalIds": ["g1"], "qualifiedName": "vrStore",
+        }, gvars)
+        assert f["outputName"] == _readable_label("g_vrCount")
+
     def test_fields_always_set(self):
         f = self._run({"parameters": [], "returnType": "void", "returnExpr": "", "qualifiedName": "f"})
         assert f.get("inputName")

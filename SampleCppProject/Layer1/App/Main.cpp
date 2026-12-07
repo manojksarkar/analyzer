@@ -16,6 +16,7 @@
 #include "Direction/MemberWrites.h"
 #include "Direction/ParamWrites.h"
 #include "Direction/TypedefPointers.h"
+#include "Direction/VoidReturn.h"
 
 PUBLIC int g_globalResult = 0;
 
@@ -191,6 +192,15 @@ PUBLIC int runTypedefPointerTests() {
     return tpGetLba(&entry) + tpLoad(3);
 }
 
+// Calls every VoidReturn function from another unit, so each has an interface row and its
+// Direction can be read (S3-23: a `VOID` return is no value).
+PUBLIC int runVoidReturnTests() {
+    vrStore(4);
+    vrClear();
+    vrPeek();
+    return vrBuffer() != 0 ? 1 : 0;
+}
+
 PUBLIC int main() {
     int result1 = calculate();
     int result2 = calculateWithCallback();
@@ -209,6 +219,7 @@ PUBLIC int main() {
     int result15 = runMemberWriteTests();
     int result16 = runParamWriteTests();
     int result17 = runTypedefPointerTests();
-    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17;
+    int result18 = runVoidReturnTests();
+    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17 + result18;
     return g_globalResult;
 }

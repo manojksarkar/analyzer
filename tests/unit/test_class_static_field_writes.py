@@ -580,3 +580,115 @@ class TestParamWritesDecideDirection:
         fns = {"f": {"qualifiedName": "C::take", "returnType": "int", "writesParams": ["p"]}}
         derive_directions(fns, {})
         assert fns["f"]["direction"] == "Out"
+
+
+# ---------------------------------------------------------------------------------------
+# A return written as a typedef of void (S3-23; SWE3_WIKI SWE3-UI-05 row 2): libclang spells
+# `typedef void VOID;` as written, so the spelling read `VOID` as a value -- `Out: returns a
+# value (VOID)` -- before any write was looked at. The parser records the canonical fact,
+# `returnsVoid`, where the spelling hides it. Fixture: Direction/VoidReturn.{h,cpp};
+# App/Main.cpp calls every function in it.
+# ---------------------------------------------------------------------------------------
+
+VR = os.path.join(MW_DIR, "VoidReturn.cpp")
+
+
+def _void_facts(P, path):
+    """{function: {"returnType", "returnsVoid", "writes", "reads"}} for one translation unit."""
+    from clang import cindex
+
+    tu = cindex.Index.create().parse(path, args=["-x", "c++", "-std=c++14", f"-I{MW_DIR}"])
+    fatal = [d.spelling for d in tu.diagnostics if d.severity >= 3]
+    assert not fatal, f"fixture does not compile: {fatal}"
+    real = P.is_project_file
+    P.is_project_file = lambda _p: True
+    try:
+        _clear_member_state(P)
+        P.visit_definitions(tu.cursor)
+        P.visit_global_access(tu.cursor)
+        out = {}
+        for k, f in P.functions.items():
+            out[f["functionName"]] = {
+                "returnType": f.get("returnType", ""),
+                "returnsVoid": f.get("returnsVoid", False),
+                "params": [p.get("type", "") for p in f.get("parameters") or []],
+                "writes": sorted(P.global_access_writes.get(k, ())),
+                "reads": sorted(P.global_access_reads.get(k, ())),
+            }
+    finally:
+        P.is_project_file = real
+        _clear_member_state(P)
+    return out
+
+
+@pytest.fixture(scope="module")
+def voids(parser_mod):
+    return _void_facts(parser_mod, VR)
+
+
+class TestVoidTypedefReturn:
+    @pytest.mark.parametrize("fn, spelled", [
+        ("vrStore", "VOID"),
+        ("vrClear", "VOID_T"),   # a typedef of the typedef
+        ("vrPeek",  "VOID"),
+    ])
+    def test_a_typedef_of_void_is_recorded_as_void(self, voids, fn, spelled):
+        assert voids[fn]["returnType"] == spelled   # Data Type still prints it as written
+        assert voids[fn]["returnsVoid"] is True
+
+    def test_a_pointer_to_void_is_a_value(self, voids):
+        assert voids["vrBuffer"]["returnType"] == "VOID *"
+        assert not voids["vrBuffer"]["returnsVoid"]
+
+    def test_a_void_parameter_list_is_no_parameter(self, voids):
+        """`vrClear(VOID)` takes nothing: the Data Type column says VOID, not a parameter."""
+        assert voids["vrClear"]["params"] == voids["vrPeek"]["params"] == []
+        assert voids["vrStore"]["params"] == ["int"]
+
+    def test_a_written_void_needs_no_flag(self, parser_mod, tmp_path):
+        """`void`, and `#define VOID void` -- libclang spells that return `void` -- say it."""
+        src = tmp_path / "written_void.cpp"
+        src.write_text("#define MVOID void\nMVOID fMacro(MVOID) {}\nvoid fPlain() {}\n"
+                       "int fInt() { return 0; }\n")
+        facts = _void_facts(parser_mod, str(src))
+        assert facts["fMacro"]["returnType"] == facts["fPlain"]["returnType"] == "void"
+        assert not any(facts[fn]["returnsVoid"] for fn in ("fMacro", "fPlain", "fInt"))
+
+
+class TestVoidTypedefDecidesDirection:
+    """Phase 2 (`derive_directions`) over the parser's facts for the fixture."""
+
+    @pytest.fixture(scope="class")
+    def directions(self, voids):
+        from model_deriver import derive_directions
+
+        functions = {}
+        for fn, v in voids.items():
+            f = {"qualifiedName": fn, "returnType": v["returnType"]}
+            if v["returnsVoid"]:
+                f["returnsVoid"] = True
+            if v["writes"]:
+                f["writesGlobalIds"] = v["writes"]
+            if v["reads"]:
+                f["readsGlobalIds"] = v["reads"]
+            functions[fn] = f
+        derive_directions(functions, {})
+        return functions
+
+    @pytest.mark.parametrize("fn, direction, reason", [
+        ("vrStore",  "In",  "In: writes global(s) "),
+        ("vrClear",  "In",  "In: writes global(s) "),
+        ("vrPeek",   "Out", "Out: reads global(s) "),
+        ("vrBuffer", "Out", "Out: returns a value (VOID *)."),
+    ])
+    def test_direction(self, directions, fn, direction, reason):
+        assert directions[fn]["direction"] == direction, directions[fn]["directionReason"]
+        assert directions[fn]["directionReason"].startswith(reason)
+
+    def test_a_model_parsed_before_the_fact_reads_the_spelling(self):
+        """No `returnsVoid` (a version parsed before S3-23): as it was, until a re-parse."""
+        from model_deriver import derive_directions
+
+        fns = {"f": {"qualifiedName": "vrStore", "returnType": "VOID", "writesGlobalIds": ["g"]}}
+        derive_directions(fns, {})
+        assert fns["f"]["directionReason"] == "Out: returns a value (VOID)."

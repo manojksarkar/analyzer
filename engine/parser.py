@@ -2298,6 +2298,17 @@ def visit_definitions(cursor):
             "visibility": _function_visibility(cursor),
             "description": _preceding_comment(cursor),
         }
+        # A return written as a typedef of void returns no value: `typedef void VOID;` is
+        # spelled `VOID`, and only its canonical type says void (S3-23; SWE3-UI-05 rule 2,
+        # SWE3-FD-03). Recorded only where the spelling hides it; a written `void` says so.
+        # `#define VOID void` needs no flag: libclang spells that return `void`.
+        try:
+            _rt = cursor.result_type
+            if (_rt is not None and _rt.get_canonical().kind == cindex.TypeKind.VOID
+                    and (_rt.spelling or "").strip() != "void"):
+                entry["returnsVoid"] = True
+        except Exception:
+            pass
         # Incremental (M1.2): token hash of the body + doc comment, for output reuse.
         entry["_sourceHash"] = hash_cursor(cursor, comment=entry["description"])
         if cursor.is_definition():
@@ -3359,6 +3370,8 @@ def build_metadata():
             functions_dict[fid]["syntheticFromVarDecl"] = True
         if f.get("declarationOnly"):
             functions_dict[fid]["declarationOnly"] = True
+        if f.get("returnsVoid"):
+            functions_dict[fid]["returnsVoid"] = True
         # Attach first return expression text if available (for its output name)
         ret_expr = function_return_expr.get(func_key)
         if ret_expr:

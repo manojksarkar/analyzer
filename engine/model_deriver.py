@@ -892,6 +892,17 @@ def _propagate_global_access(functions_data: dict):
             f["writesGlobalIdsTransitive"] = sorted(writes_map[fid])
 
 
+def _returns_void(f: dict) -> bool:
+    """No return value: written `void`, or a typedef of it the parser saw through.
+
+    `typedef void VOID;` is spelled `VOID`, so the spelling alone read it as a value: Direction
+    rule 2 said `Out: returns a value (VOID)` and the Output Name came from the word VOID
+    (S3-23). `returnsVoid` is the parser's canonical-type fact; a model parsed before it
+    existed has none and reads the spelling, as before.
+    """
+    return bool(f.get("returnsVoid")) or (f.get("returnType") or "").strip() == "void"
+
+
 def _enrich_behaviour_names(functions_data: dict, global_variables_data: dict, only_fids=None):
     """Populate inputName / outputName statically from params, globals, returnType.
 
@@ -944,7 +955,7 @@ def _enrich_behaviour_names(functions_data: dict, global_variables_data: dict, o
             out_label = _readable_label(simple_ret_ident)
         else:
             base_ret = return_type.split()[-1] if return_type else ""
-            if base_ret and base_ret not in primitive_types:
+            if base_ret and base_ret not in primitive_types and not _returns_void(f):
                 out_label = _readable_label(base_ret)
         if not out_label and writes_ids:
             g = (global_variables_data or {}).get(writes_ids[0]) or {}
@@ -1535,7 +1546,7 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
     # Functions: In/Out direction by precedence (roadmap 3.17):
     #   1. Name match — Set (write) tested FIRST, then Get (read). "Set dominates" mirrors the
     #      both-read-and-write -> In rule of the global-access fallback. See _name_words/_WORD_RE.
-    #   2. else a non-void return value -> Out.
+    #   2. else a non-void return value -> Out. A typedef of void (`VOID`) is void (S3-23).
     #   3. else the global-access rule (3.4): writes a global (directly OR transitively) -> In,
     #      else writes a member variable of its own object (review SWE3-025) -> In,
     #      else writes what a pointer or reference parameter points at (`pNode->n = 0`) -> In,
@@ -1591,7 +1602,8 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
         name = short_name(fentry.get("qualifiedName", "")) or ""
         words = _name_words(name)
         ret = (fentry.get("returnType") or "").strip()
-        returns_value = bool(ret) and ret != "void"  # "void *" is a value; "" falls through to rule 3
+        # "void *" is a value; "" falls through to rule 3; `VOID` (a typedef of void) is not (S3-23).
+        returns_value = bool(ret) and not _returns_void(fentry)
 
         # Rule 1: name-based Set/Get. Set tested first so a write intent wins.
         if "set" in words:

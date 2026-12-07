@@ -37,7 +37,9 @@ def _src(rel):
                                    # SWE.4's out-parameters and mock write-backs
                                    "readsFields", "writesParams",
                                    # Direction: own members written, methods called on itself
-                                   "writesMembers", "selfCallIds"])
+                                   "writesMembers", "selfCallIds",
+                                   # Direction rule 2 and the Output Name: a VOID return
+                                   "returnsVoid"])
 def test_field_is_carried_by_the_store(field):
     """Each of these reaches Phase 2 only through the payload allow-list."""
     from core.model_store import _FN_PAYLOAD_FIELDS
@@ -75,6 +77,13 @@ def test_global_access_has_exactly_one_top_level_entry_point():
     # translation unit, as opposed to the visitor's own recursion into children.
     tops = re.findall(r"visit_global_access\(tu\.cursor\)", src)
     assert len(tops) == 1, f"expected exactly one top-level global-access walk, found {len(tops)}"
+
+
+def test_the_parsers_function_entry_carries_returns_void():
+    """Phase 1 copies each function into the model field by field; a fact recorded on the
+    parse entry and not copied there never reaches the store at all (S3-23)."""
+    src = _src(os.path.join("engine", "parser.py"))
+    assert 'functions_dict[fid]["returnsVoid"] = True' in src
 
 
 def test_globals_carry_their_class_scope():

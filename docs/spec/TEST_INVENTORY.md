@@ -90,6 +90,7 @@ A rule not listed has no test named here yet.
 | SWE3-UI-04 | `test_function_rows_show_return_range` (`test_docx.py`); `test_function_parameters_get_range`, `test_return_range_derived_from_return_type`, `test_return_range_defaults_to_na` (unit) | one range per Data Type line |
 | SWE3-UI-04 | `test_data_dictionary_layers.py`, `test_data_dictionary_csv.py` (unit) | which data dictionary answers |
 | SWE3-UI-05 | `test_function_direction`, `test_function_direction_values_valid`; `test_direction_in_docx` (`test_docx.py`) | function direction |
+| SWE3-UI-05 | `TestVoidTypedefReturn`, `TestVoidTypedefDecidesDirection` (unit, `test_class_static_field_writes.py`) | row 2: a typedef of `void` (`VOID`) returns no value |
 | SWE3-UI-05 | `test_global_variable_direction_is_inout` | globals are `In/Out` |
 | SWE3-UI-06 | `test_sourcedest_includes_cross_unit_callers`, `test_caller_units_populated`; `test_caller_unit_appears_in_source_dest` (unit); `test_source_destination_still_names_the_partner_units` (`test_docx.py`) | every other calling unit |
 | SWE3-UI-06 | `test_no_layer_qualified_id_reaches_the_document` (`test_docx.py`) | the layer prefix is dropped |

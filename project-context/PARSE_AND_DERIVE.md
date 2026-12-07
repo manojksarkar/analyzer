@@ -364,11 +364,23 @@ mock side (`test_steps._is_out_param_type`) reads the same rule. Fixture
 Limits: a constructor is not walked (as for globals); `memset(&m_x, …)` and a class-typed
 `operator=` are calls, not writes; an assignment inside a macro (`SET(m_x)`) is not seen,
 for globals too (measured 2026-11-25; why is to check -- `_is_assign_op` and
-`_is_inc_dec_op` read tokens); a return type spelled by a typedef (`typedef void VOID;`) is
-not `void` to rule 2, so such a function is `Out: returns a value (VOID).` before any
-write is read. A version made before 2026-11-24 has neither member field, and one made
-before 2026-11-25 the old `writesParams`: an incremental run keeps them for the files it
-does not re-parse (the parse fingerprint holds no parser version) until a Fresh run.
+`_is_inc_dec_op` read tokens). A version made before 2026-11-24 has neither member field,
+and one made before 2026-11-25 the old `writesParams`: an incremental run keeps them for
+the files it does not re-parse (the parse fingerprint holds no parser version) until a
+Fresh run.
+
+**A `VOID` return (2026-12-07, S3-23).** libclang spells a return as written, so
+`typedef void VOID;` gives `returnType` `VOID`, which rule 2 read as a value (`Out: returns a
+value (VOID).`, before any write) and the static Output Name (`_enrich_behaviour_names`) as a
+type name. The parser now records `returnsVoid: true` where the canonical return type is
+`void` and the spelling is not (`VOID`, a typedef of it); `model_deriver._returns_void` is
+what both read. `#define VOID void` needs no flag (spelled `void`), so the review's VOID
+points (SWE3-001, code that uses the `#define`) have another cause, still to check; `VOID *` is a value.
+`returnType` keeps the spelling, so Data Type still prints `VOID`. Carried by
+`_FN_PAYLOAD_FIELDS`; a version parsed before it reads the spelling as before, for the files
+an incremental run does not re-parse, until a Fresh run. SWE.4 (`test_specs`,
+`swe4_exporter`) and the DOCX Data Type already compare `.lower()` to `void`;
+`ut_target._stub_entry` compares exactly (BACKLOG S4-11). Fixture `Direction/VoidReturn.{h,cpp}`.
 
 **`directionReason` (audit trail).** Alongside `direction`, the same loop writes a
 human-readable `directionReason` on every function and global so the decision is
