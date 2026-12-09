@@ -137,6 +137,15 @@ with no prototype. Both fields are in `_FN_PAYLOAD_FIELDS`; a version parsed bef
 Fixture `Direction/CallWrites.{h,cpp}` with memset/memcpy from `ExternalLib/ExtMem.h`
 (outside every layer root, as `<string.h>` is); `pwPassOn` is now In.
 
+**A pointer moved along an array (2026-12-08, S3-31).** `_points_at` follows `p = g.a + i`,
+`p = &g.a[0] + i`, `p = g_tab + 8 - i` and `q = p + 1` down to their pointer or array
+operand (`_pointer_operand`: the ONE operand that is a pointer or an array -- `q - p` has
+two, a distance; `i + j` none), so the local points into the same object as `p = &g.a[i]`
+does; `_lvalue_root`'s `*(p + i) = x` case shares the helper. A read through the moved
+pointer stays a read; a pointer a call returns (`p = obj.Get()`) is still not followed
+(decided 2026-12-08). The same answer serves a moved pointer handed to a call
+(`memset(g_psTab + i, …)`, S3-22). Fixture `Direction/PointerSteps.{h,cpp}`.
+
 **`directionReason` (audit trail).** Alongside `direction`, the same loop writes a
 human-readable `directionReason` on every function and global so the decision is
 verifiable in the interface tables (which surface `f["directionReason"]` as the `reason`

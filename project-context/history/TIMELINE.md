@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-08b | A pointer moved along an array points into the same object (BACKLOG S3-31) | [17](17-2026-11-26b.md) |
 | 2026-12-08 | A call that writes is a write (BACKLOG S3-22) | [17](17-2026-11-26b.md) |
 | 2026-12-07 | A return written as a typedef of `void` (`VOID`) is no value (BACKLOG S3-23) | [17](17-2026-11-26b.md) |
 | 2026-12-03 | SWE.4: a pointer declared through a typedef is a pointer (BACKLOG S4-5) | [17](17-2026-11-26b.md) |

@@ -97,6 +97,11 @@
   call: g_s (via memset).` SWE.4 lists the variable as written when the call runs in the test (a library
   function, an inlined helper), not when the callee is mocked. Fixture: `Direction/CallWrites.{h,cpp}`,
   memset and memcpy from `ExternalLib/ExtMem.h`.
+- Direction, a pointer moved along an array (2026-12-08, S3-31): `p = g.a + i`, `p = &g.a[0] + i`,
+  `p = g_tab + 8 - i` and `q = p + 1` point into the same object as `p = &g.a[i]`, so a write through them
+  writes it, and so does handing one to a call that writes (`memset(g_tab + i, 0, n)`). `q - p` is a
+  distance, a read through a moved pointer stays a read, and a pointer a call returns (`p = obj.Get()`)
+  is still not followed. Fixture: `Direction/PointerSteps.{h,cpp}`.
 - Source/Destination is separated by `, `; units of the same component count, the function's own unit is
   left out. Callers only, because each relationship between two units is written once, on the side that
   provides the function.

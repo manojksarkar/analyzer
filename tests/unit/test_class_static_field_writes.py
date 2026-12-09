@@ -974,3 +974,75 @@ class TestResolveCallWrites:
                      "writesByCall": [{"callee": "", "name": "memset", "index": 0, "global": "g"}]}}
         derive_directions(fns, {})
         assert fns["f"]["direction"] == "Out"
+
+
+# ---------------------------------------------------------------------------------------
+# A local pointer moved along an array (S3-31, SWE3_WIKI SWE3-UI-05): `p = g.a + i`,
+# `p = &g.a[0] + i` and `q = p + 1` point into g as `p = &g.a[i]` does, so a write through
+# them is a write to g. Fixture: Direction/PointerSteps.{h,cpp}; App/Main.cpp calls every
+# public method.
+# ---------------------------------------------------------------------------------------
+
+PS = os.path.join(MW_DIR, "PointerSteps.cpp")
+
+
+@pytest.fixture(scope="module")
+def steps(parser_mod):
+    return _call_facts(parser_mod, PS)
+
+
+class TestPointerSteps:
+    """Every method's EXACT writes: a read through a moved pointer and a distance stay out."""
+
+    @pytest.mark.parametrize("fn, written, members", [
+        ("psPutPlus",     ["PsStore::s_block"], []),    # p = s_block.a + i
+        ("psPutAddrPlus", ["PsStore::s_block"], []),    # p = &s_block.a[0] + i
+        ("psPutNext",     ["PsStore::s_block"], []),    # q = p + 1
+        ("psPutFromEnd",  ["g_psTab"], []),             # p = g_psTab + 8 - i
+        ("psPutRow",      [], ["PsSteps::m_rows"]),     # p = m_rows + i
+        ("psClearFrom",   [], []),                      # through memset (below)
+        ("psMeasure",     ["g_psGap"], []),             # q - p is a distance
+        ("psPeekPlus",    [], []),                      # reads through p = g_psTab + i
+    ])
+    def test_the_variables_written(self, steps, fn, written, members):
+        assert steps[fn].get("writesGlobalIds", []) == written, fn
+        assert steps[fn].get("writesMembers", []) == members, fn
+
+    def test_a_moved_pointer_handed_to_a_call(self, steps):
+        """`memset(g_psTab + i, 0, n)` writes g_psTab (S3-22)."""
+        assert _bindings(steps["psClearFrom"]) == {("memset", 0, ("global", "g_psTab"))}
+        assert {fn for fn, e in steps.items() if e.get("callArgWrites")} == {"psClearFrom"}
+
+    def test_a_read_through_a_moved_pointer_stays_a_read(self, steps):
+        assert steps["psPeekPlus"]["readsGlobalIds"] == ["g_psTab"]
+
+
+class TestPointerStepsDecideDirection:
+    """Phase 2 over the parser's facts for the fixture."""
+
+    @pytest.fixture(scope="class")
+    def derived(self, steps):
+        import copy
+
+        from model_deriver import _propagate_global_access, _resolve_call_writes, derive_directions
+
+        functions = copy.deepcopy(steps)
+        _resolve_call_writes(functions)
+        _propagate_global_access(functions)
+        derive_directions(functions, {})
+        return functions
+
+    @pytest.mark.parametrize("fn, direction, reason", [
+        ("psPutPlus", "In", "In: writes global(s) PsStore::s_block directly."),
+        ("psPutAddrPlus", "In", "In: writes global(s) PsStore::s_block directly."),
+        ("psPutNext", "In", "In: writes global(s) PsStore::s_block directly."),
+        ("psPutFromEnd", "In", "In: writes global(s) g_psTab directly."),
+        ("psPutRow", "In", "In: writes member variable(s) m_rows directly."),
+        ("psClearFrom", "In", "In: writes global(s) through a call: g_psTab (via memset)."),
+        ("psMeasure", "In", "In: writes global(s) g_psGap directly."),
+    ])
+    def test_direction(self, derived, fn, direction, reason):
+        assert (derived[fn]["direction"], derived[fn]["directionReason"]) == (direction, reason)
+
+    def test_a_value_returned_is_out_before_the_reads(self, derived):
+        assert derived["psPeekPlus"]["direction"] == "Out"

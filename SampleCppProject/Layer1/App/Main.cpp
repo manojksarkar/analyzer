@@ -18,6 +18,7 @@
 #include "Direction/TypedefPointers.h"
 #include "Direction/VoidReturn.h"
 #include "Direction/CallWrites.h"
+#include "Direction/PointerSteps.h"
 
 PUBLIC int g_globalResult = 0;
 
@@ -228,6 +229,20 @@ PUBLIC int runCallWriteTests() {
     return list.cwCount();
 }
 
+// Calls every PointerSteps method from another unit, so each has an interface row and its
+// Direction can be read (S3-31: a pointer moved along an array).
+PUBLIC int runPointerStepTests() {
+    PsSteps steps;
+    steps.psPutPlus(1);
+    steps.psPutAddrPlus(2);
+    steps.psPutNext(3);
+    steps.psPutFromEnd(4);
+    steps.psPutRow(1);
+    steps.psClearFrom(5);
+    steps.psMeasure(6);
+    return steps.psPeekPlus(1);
+}
+
 PUBLIC int main() {
     int result1 = calculate();
     int result2 = calculateWithCallback();
@@ -248,6 +263,7 @@ PUBLIC int main() {
     int result17 = runTypedefPointerTests();
     int result18 = runVoidReturnTests();
     int result19 = runCallWriteTests();
-    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17 + result18 + result19;
+    int result20 = runPointerStepTests();
+    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17 + result18 + result19 + result20;
     return g_globalResult;
 }

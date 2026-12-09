@@ -2787,10 +2787,9 @@ def _lvalue_root(cursor):
             cursor = kids[0]
         elif kind == cindex.CursorKind.BINARY_OPERATOR and through:
             # `*(p + i) = x`: the write lands where the pointer (or the array) points.
-            kids = [k for k in _expr_kids(cursor) if _is_pointer_expr(k) or _is_array_expr(k)]
-            if len(kids) != 1:
+            cursor = _pointer_operand(cursor)
+            if cursor is None:
                 return None
-            cursor = kids[0]
         elif kind == cindex.CursorKind.DECL_REF_EXPR:
             if ref is not None and ref.kind == cindex.CursorKind.PARM_DECL:
                 return ("param", ref, through)
@@ -2804,6 +2803,14 @@ def _lvalue_root(cursor):
         else:
             return None
     return None
+
+
+def _pointer_operand(binop):
+    """The one pointer or array operand of `p + i`, `i + p`, `p - i`: the pointer moved along
+    its array still points into the same object. None when not exactly one operand is one
+    (`q - p` is a distance, `i + j` no pointer at all)."""
+    kids = [k for k in _expr_kids(binop) if _is_pointer_expr(k) or _is_array_expr(k)]
+    return kids[0] if len(kids) == 1 else None
 
 
 def _local_id(var):
@@ -2981,8 +2988,16 @@ def _alias_target(var, init, current_key):
 
 def _points_at(init, by_reference, current_key):
     """What a pointer or reference set from `init` points at (see _alias_target): a local
-    variable's initializer, or an argument passed to a pointer or reference parameter."""
+    variable's initializer, or an argument passed to a pointer or reference parameter.
+    A pointer moved along an array points into the same object: `p = g.a + i`,
+    `p = &g.a[0] + i`, `q = p + 1` (S3-31)."""
     init = _unwrapped(init)
+    while not by_reference and init.kind == cindex.CursorKind.BINARY_OPERATOR \
+            and _is_pointer_expr(init):
+        moved = _pointer_operand(init)
+        if moved is None:
+            break
+        init = _unwrapped(moved)
     kids = _expr_kids(init)
     try:
         first = next(iter(init.get_tokens())).spelling
