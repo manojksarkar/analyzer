@@ -2455,6 +2455,67 @@ def visit_definitions(cursor):
 _ASSIGN_OPS = {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="}
 
 
+# The operator of an expression, as libclang names it (clang_getCursorBinaryOperatorKind,
+# clang_getCursorUnaryOperatorKind; libclang 17 on). The tokens cannot be trusted for it inside
+# a macro: those of `SET_FLAG(g_x)` are the macro's own text and what follows it, so the `=` of
+# `#define SET_FLAG(x) ((x) = 1)` and the `++` of `((x)++)` were never found (S3-21). An older
+# libclang has no answer, and the tokens stay the fallback.
+_UNARY_OPS = {1: "x++", 2: "x--", 3: "++x", 4: "--x", 5: "&", 6: "*"}
+_unary_kind_fn = None
+_op_kind_warned = False
+
+
+def _warn_no_op_kind():
+    global _op_kind_warned
+    if not _op_kind_warned:
+        _op_kind_warned = True
+        _log.warning("this libclang does not name operators (older than 17): an operator "
+                     "inside a macro is read from its tokens and may be missed")
+
+
+def _binary_op(cursor):
+    """"Assign", "AddAssign", "Add", ... for a BINARY_OPERATOR; None when libclang cannot tell."""
+    try:
+        name = cursor.binary_operator.name
+    except Exception:
+        _warn_no_op_kind()
+        return None
+    return None if not name or name == "Invalid" else name
+
+
+def _unary_op(cursor):
+    """"&", "*", "x++", "++x", "x--", "--x" for a UNARY_OPERATOR, "" for another one
+    (`-x`, `!x`); None when libclang cannot tell."""
+    global _unary_kind_fn
+    if _unary_kind_fn is None:
+        try:
+            fn = cindex.conf.lib.clang_getCursorUnaryOperatorKind
+            fn.argtypes = [cindex.Cursor]
+            fn.restype = ctypes.c_int
+            _unary_kind_fn = fn
+        except Exception:
+            _unary_kind_fn = False
+    if not _unary_kind_fn:
+        _warn_no_op_kind()
+        return None
+    try:
+        kind = int(_unary_kind_fn(cursor))
+    except Exception:
+        return None
+    return _UNARY_OPS.get(kind, "") if kind else None
+
+
+def _unary_is(cursor, sign):
+    """True for the UNARY_OPERATOR `&x` (sign "&") or `*x` (sign "*")."""
+    op = _unary_op(cursor)
+    if op is not None:
+        return op == sign
+    try:
+        return next(iter(cursor.get_tokens())).spelling == sign
+    except Exception:
+        return False
+
+
 def _is_assign_op(cursor):
     """(is_write, is_compound) for a BINARY_OPERATOR.
 
@@ -2472,6 +2533,11 @@ def _is_assign_op(cursor):
     """
     if cursor.kind != cindex.CursorKind.BINARY_OPERATOR:
         return False, False
+    op = _binary_op(cursor)
+    if op is not None:
+        if op == "Assign":
+            return True, False
+        return (True, True) if op.endswith("Assign") else (False, False)
     try:
         children = list(cursor.get_children())
         if len(children) < 2:
@@ -2510,6 +2576,9 @@ def _is_inc_dec_op(cursor):
     """
     if cursor.kind != cindex.CursorKind.UNARY_OPERATOR:
         return False
+    op = _unary_op(cursor)
+    if op is not None:
+        return op in ("x++", "x--", "++x", "--x")
     try:
         tokens = [t.spelling for t in cursor.get_tokens()]
         if tokens:
@@ -2597,6 +2666,15 @@ def visit_global_access(cursor, current_key=None, is_write=False, is_compound=Fa
         # is still walked below.
         _note_local_alias(cursor, current_key)
     elif kind == cindex.CursorKind.CALL_EXPR and current_key:
+        if _is_assignment_call(cursor):
+            # `m_info = info;` on a class type is a call of its operator= (S3-21): the left
+            # side is written as by a plain `=`, the right side is read.
+            kids = list(cursor.get_children())
+            _note_object_write(kids[0], current_key)
+            visit_global_access(kids[0], current_key, is_write=True, is_compound=False)
+            for child in kids[1:]:
+                visit_global_access(child, current_key, False, False)
+            return
         # A call that writes (S3-22); the object and the arguments are still walked below,
         # as the reads they are as well.
         _note_call_writes(cursor, current_key)
@@ -2651,6 +2729,20 @@ def visit_global_access(cursor, current_key=None, is_write=False, is_compound=Fa
 
     for child in cursor.get_children():
         visit_global_access(child, current_key, is_write, is_compound)
+
+
+def _is_assignment_call(call):
+    """True for `a = b` on a class-typed object, which libclang shows as a call of the class's
+    `operator=` with the left side as its first child (S3-21). Not `a.operator=(b)`, written as
+    a method call."""
+    ref = call.referenced
+    if ref is None or ref.kind != cindex.CursorKind.CXX_METHOD or ref.spelling != "operator=":
+        return False
+    kids = list(call.get_children())
+    if len(kids) < 2:
+        return False
+    first = _unwrapped(kids[0])
+    return not (first.kind == cindex.CursorKind.MEMBER_REF_EXPR and first.referenced == ref)
 
 
 def _record_global_use(ref, current_key, is_write, is_compound):
@@ -2776,11 +2868,7 @@ def _lvalue_root(cursor):
             kids = _expr_kids(cursor)
             if len(kids) != 1:
                 return None
-            try:
-                first = next(iter(cursor.get_tokens())).spelling
-            except Exception:
-                first = ""
-            if first == "*":
+            if _unary_is(cursor, "*"):
                 through = True
             elif not (through and _is_inc_dec_op(cursor)):
                 return None                 # `*p++ = x` steps p and writes where it points
@@ -2999,13 +3087,9 @@ def _points_at(init, by_reference, current_key):
             break
         init = _unwrapped(moved)
     kids = _expr_kids(init)
-    try:
-        first = next(iter(init.get_tokens())).spelling
-    except Exception:
-        first = ""
     if by_reference:
         root = _lvalue_root(init)
-    elif init.kind == cindex.CursorKind.UNARY_OPERATOR and first == "&" and len(kids) == 1:
+    elif init.kind == cindex.CursorKind.UNARY_OPERATOR and len(kids) == 1 and _unary_is(init, "&"):
         root = _lvalue_root(kids[0])
     else:
         root = _lvalue_root(init)

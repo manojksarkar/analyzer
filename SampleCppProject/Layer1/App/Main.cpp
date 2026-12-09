@@ -19,6 +19,7 @@
 #include "Direction/VoidReturn.h"
 #include "Direction/CallWrites.h"
 #include "Direction/PointerSteps.h"
+#include "Direction/MacroWrites.h"
 
 PUBLIC int g_globalResult = 0;
 
@@ -243,6 +244,26 @@ PUBLIC int runPointerStepTests() {
     return steps.psPeekPlus(1);
 }
 
+// Calls every MacroWrites function from another unit, so each has an interface row and its
+// Direction can be read (S3-21: a write inside a macro, a whole-object `=`).
+PUBLIC int runMacroWriteTests() {
+    MxRec rec = {1, 2};
+    MxRec out;
+    MxOwner owner;
+    int n = 0;
+    mxRaiseFlag();
+    mxBump();
+    mxClear();
+    mxLook();
+    mxFillThrough(&n);
+    mxTakeRec(rec);
+    mxGiveRec(&out);
+    mxCopyLocal();
+    owner.mxTake(rec);
+    owner.mxMark();
+    return n + out.a;
+}
+
 PUBLIC int main() {
     int result1 = calculate();
     int result2 = calculateWithCallback();
@@ -264,6 +285,7 @@ PUBLIC int main() {
     int result18 = runVoidReturnTests();
     int result19 = runCallWriteTests();
     int result20 = runPointerStepTests();
-    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17 + result18 + result19 + result20;
+    int result21 = runMacroWriteTests();
+    g_globalResult = result1 + result2 + result3 + result4 + result5 + result6 + result7 + result8 + result9 + result10 + result11 + result12 + result13 + result14 + result15 + result16 + result17 + result18 + result19 + result20 + result21;
     return g_globalResult;
 }

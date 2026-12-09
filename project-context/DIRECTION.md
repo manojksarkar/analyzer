@@ -76,10 +76,10 @@ same field (`test_specs._out_parameter_entries`); since 2026-12-02 (S4-5) its
 mock side (`test_steps._is_out_param_type`) reads the same rule. Fixture
 `Direction/ParamWrites.{h,cpp}`; `MwTable::mwCopyTo(MwTable& other)` is now In.
 
-Limits: a constructor is not walked (as for globals); a class-typed `operator=` is a call,
-not a write (`memset(&m_x, …)` is one since S3-22); an assignment inside a macro (`SET(m_x)`) is not seen,
-for globals too (measured 2026-11-25; why is to check -- `_is_assign_op` and
-`_is_inc_dec_op` read tokens). A version made before 2026-11-24 has neither member field,
+Limits: a constructor is not walked (as for globals). Until 2026-12-08 a class-typed
+`operator=` was a call, not a write, and an assignment inside a macro (`SET(m_x)`) was not
+seen, for globals too (measured 2026-11-25); both count since S3-21, below, and
+`memset(&m_x, …)` since S3-22. A version made before 2026-11-24 has neither member field,
 and one made before 2026-11-25 the old `writesParams`: an incremental run keeps them for
 the files it does not re-parse (the parse fingerprint holds no parser version) until a
 Fresh run.
@@ -145,6 +145,18 @@ does; `_lvalue_root`'s `*(p + i) = x` case shares the helper. A read through the
 pointer stays a read; a pointer a call returns (`p = obj.Get()`) is still not followed
 (decided 2026-12-08). The same answer serves a moved pointer handed to a call
 (`memset(g_psTab + i, …)`, S3-22). Fixture `Direction/PointerSteps.{h,cpp}`.
+
+**A write inside a macro, and a whole-object `=` (2026-12-08, S3-21).** The cause of the
+2026-11-25 limit: `_is_assign_op`, `_is_inc_dec_op` and the `&` / `*` checks read the
+operator from the expression's tokens, and inside a macro expansion libclang gives the
+macro's own text and what follows it -- the `=` of `#define SET_FLAG(x) ((x) = 1)` and the
+`++` of `((x)++)` were never found. They now ask libclang (`_binary_op`:
+`cursor.binary_operator`; `_unary_op`: `clang_getCursorUnaryOperatorKind` through ctypes;
+libclang 17 on) and keep the tokens as the fallback for an older one, with one warning. A
+class-typed `=` is a CALL_EXPR of `operator=` with the left side as its first child
+(`_is_assignment_call`; not `a.operator=(b)`): its left side is now written as by a plain
+`=` and its right side read. In SWE.4 a global only written (`MX_SET_FLAG(g_x)`) leaves the
+Input column, as `++g_x` does outside a macro. Fixture `Direction/MacroWrites.{h,cpp}`.
 
 **`directionReason` (audit trail).** Alongside `direction`, the same loop writes a
 human-readable `directionReason` on every function and global so the decision is

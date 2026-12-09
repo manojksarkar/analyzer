@@ -1046,3 +1046,85 @@ class TestPointerStepsDecideDirection:
 
     def test_a_value_returned_is_out_before_the_reads(self, derived):
         assert derived["psPeekPlus"]["direction"] == "Out"
+
+
+# ---------------------------------------------------------------------------------------
+# A write inside a macro and a whole-object `=` (S3-21, SWE3_WIKI SWE3-UI-05): libclang names
+# the operator; the tokens of a macro's expansion are the macro's own text, so the `=` of
+# `MX_SET_FLAG(g_x)` was never found. A struct `=` in C++ is a call of operator=. Fixture:
+# Direction/MacroWrites.{h,cpp}; App/Main.cpp calls every function.
+# ---------------------------------------------------------------------------------------
+
+MX = os.path.join(MW_DIR, "MacroWrites.cpp")
+
+
+@pytest.fixture(scope="module")
+def macros(parser_mod):
+    return _call_facts(parser_mod, MX)
+
+
+def _written(entry):
+    return (entry.get("writesGlobalIds", []), entry.get("writesMembers", []),
+            entry.get("writesParams", []))
+
+
+class TestMacroAndObjectWrites:
+    """Every function's EXACT writes: a macro that only reads and a copy into a local stay out."""
+
+    @pytest.mark.parametrize("fn, globals_, members, params", [
+        ("mxRaiseFlag",    ["g_mxFlag"], [], []),            # ((x) = 1)
+        ("mxBump",       ["g_mxCount"], [], []),           # ((x)++)
+        ("mxClear",      ["g_mxCount"], [], []),           # x = 0
+        ("mxLook",       [], [], []),                      # ((x) + 1): a read
+        ("mxFillThrough", [], [], ["pOut"]),                # (*(p)) = 1
+        ("mxTakeRec",    ["g_mxRec"], [], []),             # g_mxRec = rec
+        ("mxGiveRec",    [], [], ["pOut"]),                # *pOut = g_mxRec
+        ("mxCopyLocal",  [], [], []),                      # r = g_mxRec, r a local
+        ("mxTake",       [], ["MxOwner::m_rec"], []),      # m_rec = rec
+        ("mxMark",       [], ["MxOwner::m_n"], []),        # MX_SET_FLAG(m_n)
+    ])
+    def test_the_variables_written(self, macros, fn, globals_, members, params):
+        assert _written(macros[fn]) == (globals_, members, params), fn
+
+    def test_a_set_is_no_read(self, macros):
+        """`MX_SET_FLAG(g_x)` reads g_x no more than `g_x = 1;` does."""
+        assert "readsGlobalIds" not in macros["mxRaiseFlag"]
+
+    @pytest.mark.parametrize("fn, read", [
+        ("mxLook", ["g_mxCount"]), ("mxCopyLocal", ["g_mxRec"]), ("mxGiveRec", ["g_mxRec"]),
+        ("mxTakeRec", []),
+    ])
+    def test_the_right_side_is_read(self, macros, fn, read):
+        assert macros[fn].get("readsGlobalIds", []) == read, fn
+
+    def test_without_operator_kinds_the_tokens_decide(self, parser_mod, monkeypatch, tmp_path):
+        """A libclang older than 17 names no operator: a plain `=` and `++` are still found."""
+        src = tmp_path / "plain.cpp"
+        src.write_text("int g_a;\nint g_b;\nvoid f() { g_a = 1; g_b++; }\n")
+        monkeypatch.setattr(parser_mod, "_binary_op", lambda _c: None)
+        monkeypatch.setattr(parser_mod, "_unary_op", lambda _c: None)
+        assert _call_facts(parser_mod, str(src))["f"]["writesGlobalIds"] == ["g_a", "g_b"]
+
+
+class TestMacroWritesDecideDirection:
+    """Phase 2 over the parser's facts for the fixture."""
+
+    @pytest.fixture(scope="class")
+    def derived(self, macros):
+        import copy
+
+        from model_deriver import _propagate_global_access, _resolve_call_writes, derive_directions
+
+        functions = copy.deepcopy(macros)
+        _resolve_call_writes(functions)
+        _propagate_global_access(functions)
+        derive_directions(functions, {})
+        return functions
+
+    @pytest.mark.parametrize("fn, direction", [
+        ("mxRaiseFlag", "In"), ("mxBump", "In"), ("mxClear", "In"), ("mxLook", "Out"),
+        ("mxFillThrough", "In"), ("mxTakeRec", "In"), ("mxGiveRec", "In"), ("mxCopyLocal", "Out"),
+        ("mxTake", "In"), ("mxMark", "In"),
+    ])
+    def test_direction(self, derived, fn, direction):
+        assert derived[fn]["direction"] == direction, derived[fn].get("directionReason")

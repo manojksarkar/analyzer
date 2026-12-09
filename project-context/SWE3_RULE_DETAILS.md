@@ -74,8 +74,8 @@
   `m_ptr->f` are its own object's; a method called as `f()`, `this->f()` or `Base::f()` passes its member
   writes up, `helper.f()` does not. A local pointer or reference counts when set from `&x`, an array, a
   reference binding or another such local; not one a function returns, nor a copy of a pointer member. A
-  constructor and a class-typed `=` (an `operator=` call) do not count; `memset(&m_x, …)` does since
-  2026-12-08 (a call that writes, below). Fixture: `Direction/MemberWrites.{h,cpp}`.
+  constructor does not count; `memset(&m_x, …)` does since 2026-12-08 (a call that writes, below), and
+  so does a class-typed `=` (an `operator=` call; S3-21, below). Fixture: `Direction/MemberWrites.{h,cpp}`.
 - Direction, parameters (2026-11-25): a write THROUGH a pointer or reference parameter counts --
   `pNode->a`, `*p`, `p[i]`, `*(p + i)`, `*p++`, `r.a` / `r = …` for a reference, and through a local copy
   (`T* q = pNode;`, `T& r = *pNode;`); a typedef pointer (`P_Node pNode`) is a pointer. Moving the pointer
@@ -102,6 +102,11 @@
   writes it, and so does handing one to a call that writes (`memset(g_tab + i, 0, n)`). `q - p` is a
   distance, a read through a moved pointer stays a read, and a pointer a call returns (`p = obj.Get()`)
   is still not followed. Fixture: `Direction/PointerSteps.{h,cpp}`.
+- Direction, a macro and a whole-object `=` (2026-12-08, S3-21): a write inside a macro counts as it
+  would written out -- `SET_FLAG(g_x)` with `#define SET_FLAG(x) ((x) = 1)`, `((x)++)`, `x = 0`,
+  `DEREF(p) = 1`; `g_rec = rec;` on a struct or class type writes `g_rec` and reads `rec`. A macro that
+  only reads, and a copy into a local, write nothing. As outside a macro, a global only written
+  (`++g_x`) is not an Input in SWE.4. Fixture: `Direction/MacroWrites.{h,cpp}`.
 - Source/Destination is separated by `, `; units of the same component count, the function's own unit is
   left out. Callers only, because each relationship between two units is written once, on the side that
   provides the function.
