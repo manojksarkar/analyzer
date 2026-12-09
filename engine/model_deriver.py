@@ -858,6 +858,82 @@ def _readable_label(name: str) -> str:
     return name[:1].upper() + name[1:] if name else ""
 
 
+def _resolve_call_writes(functions_data: dict) -> None:
+    """A call that writes is a write (S3-22, SWE3-UI-05): set `writesByCall` on each function,
+    the parser's `callArgWrites` entries whose callee does write that argument.
+
+    The callee's body decides when the project has one: it writes the parameter
+    (`writesParams`), or passes it on to a call that does -- a fixpoint, so chains and
+    recursion settle. The object a method is called on (index -1) is written when the
+    method's body writes a member of its own object -- itself, through a method it calls on
+    that object, or through a call -- and a virtual call when the body of any method it can
+    reach does (the call graph's spread to the overrides: same name, in `callsIds`). A
+    callee that is no function of the model (`memset`, a library, a function the project only
+    declares: the parser keeps definitions only) is taken at its declaration: the parser kept
+    only the arguments it takes as a non-const pointer or reference, and only the non-const
+    methods. Recomputed on every run and kept apart from the parser's own writes, so a callee
+    that stops writing takes its callers' write with it.
+    """
+    written = {fid: set(f.get("writesParams") or []) for fid, f in functions_data.items()}
+    own = {fid: bool(f.get("writesMembers")) for fid, f in functions_data.items()}
+
+    def _bodies(caller, b):
+        named = b.get("callee") or ""
+        out = [named] if named in functions_data else []
+        if b.get("virtual"):
+            name = b.get("name") or ""
+            out += [c for c in (functions_data[caller].get("callsIds") or [])
+                    if c != named and c in functions_data
+                    and (functions_data[c].get("qualifiedName") or "").rsplit("::", 1)[-1] == name]
+        return out
+
+    def _writes(caller, b):
+        i = b.get("index", -1)
+        if i < 0:
+            bodies = _bodies(caller, b)
+            return not bodies or any(own[c] for c in bodies)
+        callee = functions_data.get(b.get("callee") or "")
+        if callee is None:
+            return True
+        params = callee.get("parameters") or callee.get("params") or []
+        return 0 <= i < len(params) and params[i].get("name") in written[b["callee"]]
+
+    changed = True
+    while changed:
+        changed = False
+        for fid, f in functions_data.items():
+            if not own[fid] and any(own.get(c) for c in f.get("selfCallIds") or []):
+                own[fid] = True
+                changed = True
+            for b in f.get("callArgWrites") or []:
+                if not _writes(fid, b):
+                    continue
+                p = b.get("param")
+                if p and p not in written[fid]:
+                    written[fid].add(p)
+                    changed = True
+                if b.get("member") and not own[fid]:
+                    own[fid] = True
+                    changed = True
+    for fid, f in functions_data.items():
+        by_call = [b for b in (f.get("callArgWrites") or []) if _writes(fid, b)]
+        if by_call:
+            f["writesByCall"] = by_call
+        else:
+            f.pop("writesByCall", None)
+
+
+def _by_call(f: dict, kind: str) -> list:
+    """The globals, members or parameters `f` writes through a call (`writesByCall`)."""
+    return sorted({b[kind] for b in (f.get("writesByCall") or []) if b.get(kind)})
+
+
+def _call_names(f: dict, kind: str, value: str) -> str:
+    """The functions `f` calls that write `value` (a global, member or parameter)."""
+    return ", ".join(sorted({b.get("name") or "a call" for b in (f.get("writesByCall") or [])
+                             if b.get(kind) == value}))
+
+
 def _propagate_global_access(functions_data: dict):
     """Propagate global reads/writes along call graph so outers see inner globals."""
     # Build adjacency and initial direct sets
@@ -867,7 +943,9 @@ def _propagate_global_access(functions_data: dict):
     for fid, f in functions_data.items():
         calls_map[fid] = list(f.get("callsIds") or [])
         reads_map[fid] = set(f.get("readsGlobalIds") or [])
-        writes_map[fid] = set(f.get("writesGlobalIds") or [])
+        # A global written through a call (`memset(&g_s, ..)`, S3-22) is its caller's write,
+        # and its callers' after it.
+        writes_map[fid] = set(f.get("writesGlobalIds") or []) | set(_by_call(f, "global"))
 
     # Fixed-point propagation: repeatedly add callee globals to caller
     changed = True
@@ -1551,6 +1629,8 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
     #      else writes a member variable of its own object (review SWE3-025) -> In,
     #      else writes what a pointer or reference parameter points at (`pNode->n = 0`) -> In,
     #      else reads one -> Out, else Out. This is also the default when nothing above matches.
+    #      A write made by a call counts as one (`memset(&g_s, ..)`, `fill(pOut)`; S3-22,
+    #      `writesByCall` from _resolve_call_writes).
     # Runs after _propagate_global_access, so writesGlobalIdsTransitive is populated — a function
     # that writes a global only via a callee (e.g. indirectWrite, directionAdd) is correctly In,
     # not Out (the parser's direct-write-only value at parser.py:1308 is preliminary; refined here).
@@ -1583,8 +1663,9 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
     # Member variables of its own object a method writes, itself or through the methods it
     # calls on that object (`selfCallIds`; SWE3-UI-05 rows 3-4). A fixpoint, so recursion
     # and long chains settle; only the methods with member facts take part.
-    _members_of = {fid: set(f.get("writesMembers") or []) for fid, f in functions_data.items()
-                   if f.get("writesMembers") or f.get("selfCallIds")}
+    _members_of = {fid: set(f.get("writesMembers") or []) | set(_by_call(f, "member"))
+                   for fid, f in functions_data.items()
+                   if f.get("writesMembers") or f.get("selfCallIds") or _by_call(f, "member")}
     _changed = True
     while _changed:
         _changed = False
@@ -1621,11 +1702,17 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
             direct_w = list(fentry.get("writesGlobalIds") or [])
             trans_w = list(fentry.get("writesGlobalIdsTransitive") or [])
             reads = list(fentry.get("readsGlobalIdsTransitive") or fentry.get("readsGlobalIds") or [])
+            call_w = _by_call(fentry, "global")
             if direct_w or trans_w:
                 fentry["direction"] = "In"
                 if direct_w:
                     names = ", ".join(_gname(g) for g in sorted(direct_w))
                     fentry["directionReason"] = f"In: writes global(s) {names} directly."
+                elif call_w:
+                    # Written by a call it makes (`memset(&g_s, ..)`, S3-22): name the callee.
+                    parts = "; ".join("%s (via %s)" % (_gname(g), _call_names(fentry, "global", g))
+                                      for g in call_w)
+                    fentry["directionReason"] = f"In: writes global(s) through a call: {parts}."
                 else:
                     # transitive-only: written by a callee, not by this function's own body.
                     # Name the responsible callee(s) per global so the chain is verifiable.
@@ -1639,9 +1726,14 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
             elif _members_of.get(_fid):
                 fentry["direction"] = "In"
                 own = sorted(fentry.get("writesMembers") or [])
+                call_m = _by_call(fentry, "member")
                 if own:
                     names = ", ".join(_member(m) for m in own)
                     fentry["directionReason"] = f"In: writes member variable(s) {names} directly."
+                elif call_m:
+                    parts = "; ".join("%s (via %s)" % (_member(m), _call_names(fentry, "member", m))
+                                      for m in call_m)
+                    fentry["directionReason"] = f"In: writes member variable(s) through a call: {parts}."
                 else:
                     parts = []
                     for m in sorted(_members_of[_fid]):
@@ -1654,6 +1746,11 @@ def derive_directions(functions_data: dict, global_variables_data: dict) -> None
                 fentry["direction"] = "In"
                 fentry["directionReason"] = (
                     f"In: writes through parameter(s) {', '.join(sorted(fentry['writesParams']))}.")
+            elif _by_call(fentry, "param"):
+                fentry["direction"] = "In"
+                parts = "; ".join("%s (via %s)" % (p, _call_names(fentry, "param", p))
+                                  for p in _by_call(fentry, "param"))
+                fentry["directionReason"] = f"In: writes through parameter(s) by a call: {parts}."
             else:
                 fentry["direction"] = "Out"
                 if reads:
@@ -1689,6 +1786,8 @@ def main():
     idx_by_id = _build_interface_index(base_path, functions_data, global_variables_data,
                                        project_name, config)
     _enrich_interfaces(base_path, project_name, functions_data, global_variables_data, idx_by_id, config)
+    # A call that writes (S3-22) -- before the propagation, which carries those writes up.
+    _resolve_call_writes(functions_data)
     # Propagate global access along call graph so outers inherit inner globals
     _propagate_global_access(functions_data)
     # Incremental mode (M3.2): restrict LLM enrichment to the impact set; the engine

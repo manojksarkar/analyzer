@@ -325,7 +325,7 @@ def _build_dynamic_spec(fid, func, caller_fid, unit_key, unit_name, functions_da
             # One entry per return, each naming the step it comes from -- needs the
             # control-flow graph, so the CFG pass fills it.
             "returns": [],
-            "outParameters": _out_parameter_entries(func, params, dd),
+            "outParameters": _out_parameter_entries(func, params, dd, mocked_ids),
             "globals": written_globals,
         },
         # The interaction transcribed with unit attribution -- filled by the CFG pass.

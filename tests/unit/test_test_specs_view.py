@@ -501,6 +501,63 @@ def test_written_out_parameter_is_asserted_as_a_whole():
     assert entries[0]["text"].startswith("Widget_t * w")
 
 
+# --- a call that writes (S3-22) ---------------------------------------------
+#
+# A global or a parameter handed to a call that writes it (`writesByCall`) is an output
+# when that call runs in the spec: a library function (no model entry, `callee` "") or an
+# inlined helper. A mocked callee never runs, so what it would write is not asserted -- as
+# for the globals it writes itself. In the fixture `priv` is inlined; `other`, `far` mocked.
+
+def _expected_with(model, by_call, fid="C|U|pub"):
+    units, functions, globals_ = model
+    functions[fid]["writesByCall"] = by_call
+    return _specs((units, functions, globals_))["pub"]["expected"]
+
+
+def _memset(var):
+    return [{"callee": "", "name": "memset", "index": 0, "global": var}]
+
+
+def test_a_global_a_library_call_writes_is_expected(model):
+    exp = _expected_with(model, _memset("C|U|gRead"))
+    assert [g["name"] for g in exp["globals"]] == ["gRead", "gWrite"]
+
+
+def test_a_global_an_inlined_helper_writes_by_a_call_is_expected(model):
+    exp = _expected_with(model, _memset("C|U|gRead"), fid="C|U|priv")
+    assert [g["name"] for g in exp["globals"]] == ["gRead", "gWrite"]
+
+
+def test_a_global_a_mocked_callee_would_write_is_not_expected(model):
+    exp = _expected_with(model, [{"callee": "C|O|far", "name": "far", "index": 0,
+                                  "global": "C|U|gRead"}])
+    assert [g["name"] for g in exp["globals"]] == ["gWrite"]
+
+
+def test_a_parameter_handed_to_a_call_that_writes_it_is_expected(model):
+    model[1]["C|U|pub"].pop("writesParams")
+    exp = _expected_with(model, [{"callee": "C|U|priv", "name": "priv", "index": 0,
+                                  "param": "out"}])
+    assert [p["name"] for p in exp["outParameters"]] == ["out"]
+
+
+def test_a_parameter_a_mocked_callee_would_write_is_not_expected(model):
+    model[1]["C|U|pub"].pop("writesParams")
+    exp = _expected_with(model, [{"callee": "C|O|far", "name": "far", "index": 0,
+                                  "param": "out"}])
+    assert exp["outParameters"] == []
+
+
+@pytest.mark.parametrize("callee, expected", [("C|U|priv", ["out"]), ("C|O|far", [])])
+def test_the_object_a_method_writes_is_expected_unless_mocked(model, callee, expected):
+    """`out->reset()` (index -1): the object is written when the method runs in the spec; a
+    mocked method writes nothing, so "Successfully updated out" would be a check that fails."""
+    model[1]["C|U|pub"].pop("writesParams")
+    exp = _expected_with(model, [{"callee": callee, "name": "reset", "index": -1,
+                                  "param": "out"}])
+    assert [p["name"] for p in exp["outParameters"]] == expected
+
+
 # --- mock signatures (UT_EXPORT_SPEC REQ-UE-03) -----------------------------
 
 def test_mocks_mirror_mock_functions(model):

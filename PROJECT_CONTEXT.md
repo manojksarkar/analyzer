@@ -201,7 +201,7 @@ The big shifts since most of §1–§24 were written. Each names its dated entry
 | You are about to… | Read, after this file |
 |---|---|
 | get the whole picture | [ARCHITECTURE.md](project-context/ARCHITECTURE.md), then [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md); the [timeline](project-context/history/TIMELINE.md) for what changed since |
-| change parsing, the model or the LLM descriptions (Phases 1–2) | [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md), [CORE_AND_LLM.md](project-context/CORE_AND_LLM.md); skill `engine-dev` |
+| change parsing, the model or the LLM descriptions (Phases 1–2) | [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md), [CORE_AND_LLM.md](project-context/CORE_AND_LLM.md), In/Out in [DIRECTION.md](project-context/DIRECTION.md); skill `engine-dev` |
 | change a view, a flowchart, a behaviour diagram, the UT export or a document (Phases 3–4) | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md), [UT_EXPORT.md](project-context/UT_EXPORT.md); skill `engine-dev`, `engine-flowchart` or `engine-behaviour`; the rules each document section follows: [SWE3_WIKI](docs/spec/SWE3_WIKI.md) (rule ids per section), [SWE4_WIKI](docs/spec/SWE4_WIKI.md) |
 | change a CLI flag or the config | [CLI_AND_CONFIG.md](project-context/CLI_AND_CONFIG.md), [docs/CLI_COMMANDS.md](docs/CLI_COMMANDS.md) |
 | work on incremental runs, baselines, reuse, the narrowed parse | [INCREMENTAL.md](project-context/INCREMENTAL.md); skill `engine-flowchart` |
@@ -216,7 +216,7 @@ The big shifts since most of §1–§24 were written. Each names its dated entry
 | File | Holds |
 |---|---|
 | [ARCHITECTURE.md](project-context/ARCHITECTURE.md) | §1 What this project does · §2 Top-level layout · §3 The 4-phase pipeline · §15 Test fixture — `SampleCppProject/` · §20 Dependencies · §21 End-to-end code flow — single command, full pipeline |
-| [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md) | §10 Phase 1 — `engine/parser.py` · §11 Phase 2 — `engine/model_deriver.py` |
+| [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md) | §10 Phase 1 — `engine/parser.py` · §11 Phase 2 — `engine/model_deriver.py`; §10's Direction assignment (In/Out, SWE3-UI-05) is in [DIRECTION.md](project-context/DIRECTION.md) since 2026-12-08 |
 | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md) | §12 Phase 3 — `engine/run_views.py` + `engine/views/` · §13 The flowchart engine — `engine/flowchart/` · §14 Phase 4 — `engine/docx_exporter.py` |
 | [UT_EXPORT.md](project-context/UT_EXPORT.md) | the `utExport` view: the UT test-case files, solved values, the target format, why it never costs SWE.3 or SWE.4 |
 | [SWE3_RULE_DETAILS.md](project-context/SWE3_RULE_DETAILS.md) | the details of each SWE3_WIKI section that the rule book leaves out, by section |

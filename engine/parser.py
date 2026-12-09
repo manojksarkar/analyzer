@@ -901,6 +901,17 @@ member_writes = defaultdict(set)
 # func_key -> {(callee key, dispatches)}: the methods it calls on its own object (`f()`,
 # `this->f()`, `Base::f()`), the calls a member write travels up (Phase 2).
 self_calls = defaultdict(set)
+# A call that writes (S3-22, SWE3-UI-05): func_key -> {(callee key, callee name, argument
+# index, target)} for every argument passed where the callee's declaration takes a non-const
+# pointer or reference (`memset(&g_s, ..)`, `fill(m_tab)`, `setRef(g_a)`, `fill(pOut)`), and
+# at index -1 the object a non-const method is called on (`m_list.clear()`).
+# target: ("global", var_id) | ("member", "Class::field") | ("param", name). Whether the
+# callee does write it is Phase 2's to decide: its body when the project has one, else this
+# declaration -- the callee may be defined in a file this parse never sees.
+call_arg_writes = defaultdict(set)
+# The callee keys of those methods that are virtual: Phase 2 also asks the overrides a call
+# reaches (the call graph spreads it to them).
+virtual_callees = set()
 # (func_key, local variable) -> what a local pointer or reference points at: a global or an
 # own member (`T* p = &g_tab[i];`), so a write through it writes that (SWE3-UI-05 row 4).
 _local_aliases = defaultdict(set)
@@ -2585,6 +2596,10 @@ def visit_global_access(cursor, current_key=None, is_write=False, is_compound=Fa
         # A local pointer or reference set from a global or an own member; its initializer
         # is still walked below.
         _note_local_alias(cursor, current_key)
+    elif kind == cindex.CursorKind.CALL_EXPR and current_key:
+        # A call that writes (S3-22); the object and the arguments are still walked below,
+        # as the reads they are as well.
+        _note_call_writes(cursor, current_key)
     elif kind == cindex.CursorKind.RETURN_STMT and current_key:
         # Capture first return expression as text (e.g. 'release_status')
         if current_key not in function_return_expr:
@@ -2645,6 +2660,18 @@ def _record_global_use(ref, current_key, is_write, is_compound):
     bare `s_x` inside the class) and a MEMBER_REF_EXPR (`obj.s_x`) -- so the two cannot
     disagree about which variables count or which entry a use lands on.
     """
+    var_id = _global_var_id(ref)
+    if var_id:
+        if is_write:
+            global_access_writes[current_key].add(var_id)
+            if is_compound:
+                global_access_reads[current_key].add(var_id)
+        else:
+            global_access_reads[current_key].add(var_id)
+
+
+def _global_var_id(ref):
+    """The id `ref` has among the globals, or None when it is not one of them."""
     par = ref.semantic_parent
     # Same widening as the is_global_var gate, and it has to be the same or the
     # variable is recorded while every read and write of it is dropped -- which
@@ -2657,12 +2684,8 @@ def _record_global_use(ref, current_key, is_write, is_compound):
         if ref.location.file and is_project_file(ref.location.file.name):
             var_id = f"{ref.location.file.name}:{ref.location.line}"
             if var_id in globals_data:
-                if is_write:
-                    global_access_writes[current_key].add(var_id)
-                    if is_compound:
-                        global_access_reads[current_key].add(var_id)
-                else:
-                    global_access_reads[current_key].add(var_id)
+                return var_id
+    return None
 
 
 def _names_an_object(cursor):
@@ -2813,7 +2836,12 @@ def _note_object_write(lhs, current_key):
     global (SWE3-UI-05). A global written by name is recorded by visit_global_access itself."""
     if not current_key:
         return
-    root = _lvalue_root(lhs)
+    _note_root_write(_lvalue_root(lhs), current_key)
+
+
+def _note_root_write(root, current_key):
+    """Record a write to the object `root` (an `_lvalue_root` answer). A global written by
+    name is recorded by visit_global_access itself, which walks the left side."""
     if not root:
         return
     if root[0] == "member":
@@ -2836,18 +2864,131 @@ def _note_object_write(lhs, current_key):
                 _record_global_use(target[1], current_key, True, False)
 
 
+def _object_root(obj):
+    """The `_lvalue_root` of the object a method is called on: `p->reset()` reaches what `p`
+    points at, as `p->a = 1` does; `obj.reset()` the object itself."""
+    root = _lvalue_root(obj)
+    if root and root[0] in ("param", "local") and _is_pointer_expr(obj):
+        root = (root[0], root[1], True)
+    return root
+
+
+def _writable_param(ptype):
+    """"pointer" or "reference" when a parameter of this type lets the callee write the
+    caller's object -- a pointer or an lvalue reference to non-const data (`void *` too); None
+    for a value, a pointer or reference to const, and a function pointer."""
+    try:
+        t = ptype.get_canonical()
+        if t.kind == cindex.TypeKind.POINTER:
+            mode = "pointer"
+        elif t.kind == cindex.TypeKind.LVALUEREFERENCE:
+            mode = "reference"
+        else:
+            return None
+        pointee = t.get_pointee().get_canonical()
+        if pointee.is_const_qualified() or pointee.kind in (cindex.TypeKind.FUNCTIONPROTO,
+                                                            cindex.TypeKind.FUNCTIONNOPROTO):
+            return None
+        return mode
+    except Exception:
+        return None
+
+
+def _note_call_writes(call, current_key):
+    """A call that writes is a write (S3-22, SWE3-UI-05): what a call MAY write, recorded in
+    call_arg_writes for Phase 2 to decide (`model_deriver._resolve_call_writes`).
+
+    An argument passed where the declaration takes a non-const pointer or reference -- `&x`,
+    an array, `x` to a `T&`, a pointer parameter or a local pointer passed on -- at its index:
+    the callee's body decides, or this declaration when the project has no body for it
+    (`memset`, a library). The object a non-const method is called on -- the member
+    `m_list.clear()`, the global `g_obj.reset()`, what a parameter or local pointer points at
+    (`pNode->reset()`) -- at index -1: the method's body decides, by whether it writes a member
+    of its own object; a const method only reads, and is not recorded. A call on its own
+    object (`f()`, `this->f()`) is neither: self_calls follows that one. An operator called
+    on an object (`m_obj += x`, `m_tab[i]`) is not either: `operator[]` is not const on a read.
+    """
+    ref = call.referenced
+    if ref is None or ref.kind not in (cindex.CursorKind.FUNCTION_DECL,
+                                       cindex.CursorKind.CXX_METHOD):
+        return
+    name = ref.spelling or ""
+    if name.startswith("operator"):
+        return
+    callee_key = get_function_key(ref)
+    if ref.kind == cindex.CursorKind.CXX_METHOD and not ref.is_static_method() \
+            and not ref.is_const_method():
+        callee = next(iter(call.get_children()), None)
+        callee = _unwrapped(callee) if callee is not None else None
+        if callee is not None and callee.kind == cindex.CursorKind.MEMBER_REF_EXPR \
+                and not _is_own_object(callee):
+            if ref.is_virtual_method():
+                virtual_callees.add(callee_key)
+            for target in _object_targets(_expr_kids(callee)[0], current_key):
+                _add_call_write(current_key, callee_key, name, -1, target)
+    try:
+        ptypes = list(ref.type.argument_types())
+    except Exception:
+        return                      # no prototype: nothing says what a parameter is
+    for index, (arg, ptype) in enumerate(zip(call.get_arguments(), ptypes)):
+        mode = _writable_param(ptype)
+        if not mode:
+            continue
+        for target in _points_at(arg, mode == "reference", current_key):
+            _add_call_write(current_key, callee_key, name, index, target)
+
+
+def _object_targets(obj, current_key):
+    """What a method called on `obj` would write, as `_points_at` answers it: the member,
+    global or parameter object itself, or what a local pointer or reference points at. A local
+    object, or a parameter passed by value, is the function's own copy: nothing."""
+    root = _object_root(obj)
+    if not root:
+        return set()
+    if root[0] in ("member", "global"):
+        return {(root[0], root[1])}
+    if root[0] == "param":
+        return {("param", root[1])} if _reaches_caller(root[1], root[2]) else set()
+    var, through = root[1], root[2]
+    if not (through or _is_reference(var)):
+        return set()
+    return set(_local_aliases.get((current_key, _local_id(var)), ()))
+
+
+def _add_call_write(current_key, callee_key, name, index, target):
+    """Record that the call may write `target` (a `_points_at` answer) through the argument
+    at `index` (-1: the object the method is called on)."""
+    if target[0] == "member":
+        par = target[1].semantic_parent
+        target = ("member", f"{par.spelling if par else ''}::{target[1].spelling}")
+    elif target[0] == "param":
+        target = ("param", target[1].spelling)
+    else:
+        var_id = _global_var_id(target[1])
+        if not var_id:
+            return
+        target = ("global", var_id)
+    call_arg_writes[current_key].add((callee_key, name, index, target))
+
+
 def _alias_target(var, init, current_key):
     """What the local `var` points at when set from `init`: the root of `&x`, of an array
     that decays (`int* q = m_tab;`), of the variable a reference binds to, what another
     local pointer points at (`q = p`), or what a pointer parameter points at (`q = pNode`).
     A pointer a function returns is not followed."""
+    return _points_at(init, _is_reference(var), current_key)
+
+
+def _points_at(init, by_reference, current_key):
+    """What a pointer or reference set from `init` points at (see _alias_target): a local
+    variable's initializer, or an argument passed to a pointer or reference parameter."""
     init = _unwrapped(init)
     kids = _expr_kids(init)
     try:
         first = next(iter(init.get_tokens())).spelling
     except Exception:
         first = ""
-    if _is_reference(var):
+    if by_reference:
         root = _lvalue_root(init)
     elif init.kind == cindex.CursorKind.UNARY_OPERATOR and first == "&" and len(kids) == 1:
         root = _lvalue_root(kids[0])
@@ -3530,6 +3671,32 @@ def build_metadata():
             p.get("name") for p in f.get("parameters") or []}
         if written_params:
             functions_dict[fid]["writesParams"] = sorted(written_params)
+
+        # A call that writes (S3-22): what each call may write through an argument. Phase 2
+        # decides which the callee does (model_deriver._resolve_call_writes); "callee" is ""
+        # for a function the project has no entry for (`memset`).
+        _own_params = {p.get("name") for p in f.get("parameters") or []}
+        _arg_writes = []
+        for _ck, _cn, _ci, (_tk, _tv) in call_arg_writes.get(func_key, ()):
+            _b = {"callee": func_key_to_fid.get(_ck, ""), "name": _cn, "index": _ci}
+            if _tk == "global":
+                if _tv not in var_id_to_vid:
+                    continue
+                _b["global"] = var_id_to_vid[_tv]
+            elif _tk == "param":
+                if _tv not in _own_params:
+                    continue
+                _b["param"] = _tv
+            else:
+                _b["member"] = _tv
+            if _ci < 0 and _ck in virtual_callees:
+                _b["virtual"] = True
+            if _b not in _arg_writes:
+                _arg_writes.append(_b)
+        if _arg_writes:
+            functions_dict[fid]["callArgWrites"] = sorted(
+                _arg_writes, key=lambda b: (b["name"], b["index"], b.get("global", ""),
+                                            b.get("member", ""), b.get("param", ""), b["callee"]))
 
         # Direction (SWE3-UI-05): its own object's member variables it writes, and the
         # methods it calls on that object -- Phase 2 follows them, as it does globals.

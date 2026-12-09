@@ -74,13 +74,29 @@
   `m_ptr->f` are its own object's; a method called as `f()`, `this->f()` or `Base::f()` passes its member
   writes up, `helper.f()` does not. A local pointer or reference counts when set from `&x`, an array, a
   reference binding or another such local; not one a function returns, nor a copy of a pointer member. A
-  constructor, `memset(&m_x, …)` and a class-typed `=` (an `operator=` call) do not count. Fixture:
-  `Direction/MemberWrites.{h,cpp}`.
+  constructor and a class-typed `=` (an `operator=` call) do not count; `memset(&m_x, …)` does since
+  2026-12-08 (a call that writes, below). Fixture: `Direction/MemberWrites.{h,cpp}`.
 - Direction, parameters (2026-11-25): a write THROUGH a pointer or reference parameter counts --
   `pNode->a`, `*p`, `p[i]`, `*(p + i)`, `*p++`, `r.a` / `r = …` for a reference, and through a local copy
   (`T* q = pNode;`, `T& r = *pNode;`); a typedef pointer (`P_Node pNode`) is a pointer. Moving the pointer
-  (`p = p->next`), writing a by-value parameter, passing it on (`clear(p)`) and a copy of a pointer read
-  from it (`T* q = p->next;`) do not. Fixture: `Direction/ParamWrites.{h,cpp}`.
+  (`p = p->next`), writing a by-value parameter and a copy of a pointer read from it (`T* q = p->next;`)
+  do not; passing it on (`clear(p)`) does when `clear` writes it (2026-12-08, below). Fixture:
+  `Direction/ParamWrites.{h,cpp}`.
+- Direction, a call that writes (2026-12-08, S3-22): a global, an own member or what a parameter points
+  at, handed to a call by address (`&x`), as an array, to a reference parameter, or as a pointer
+  parameter or local pointer passed on, counts when the callee writes it: a function of the code when
+  its body writes that parameter (or passes it on to one that does); one with no body in the code --
+  `memset`, `memcpy`, any library function, one only declared -- when its declaration takes it as a
+  non-`const` pointer or reference (`memcpy`'s source, `const void *`, stays a read). A method writes
+  the object it is called on -- a member (`m_list.clear()`), a global (`g_obj.reset()`), what a parameter
+  points at (`p->reset()`) -- when its body writes a member of its object, itself or through a method it
+  calls on that object; a virtual one when it or any override below it does; one with no body in the
+  code when it is not `const`. A `const` method only reads it, and a local object is the function's
+  own. An operator on an object (`m_obj += x`, `m_tab[i]`) is not counted, nor an object a
+  call returns (`GetCtx()->Update()`). The reason names the callee: `In: writes global(s) through a
+  call: g_s (via memset).` SWE.4 lists the variable as written when the call runs in the test (a library
+  function, an inlined helper), not when the callee is mocked. Fixture: `Direction/CallWrites.{h,cpp}`,
+  memset and memcpy from `ExternalLib/ExtMem.h`.
 - Source/Destination is separated by `, `; units of the same component count, the function's own unit is
   left out. Callers only, because each relationship between two units is written once, on the side that
   provides the function.

@@ -91,6 +91,7 @@ A rule not listed has no test named here yet.
 | SWE3-UI-04 | `test_data_dictionary_layers.py`, `test_data_dictionary_csv.py` (unit) | which data dictionary answers |
 | SWE3-UI-05 | `test_function_direction`, `test_function_direction_values_valid`; `test_direction_in_docx` (`test_docx.py`) | function direction |
 | SWE3-UI-05 | `TestVoidTypedefReturn`, `TestVoidTypedefDecidesDirection` (unit, `test_class_static_field_writes.py`) | row 2: a typedef of `void` (`VOID`) returns no value |
+| SWE3-UI-05 | `TestCallArgWrites`, `TestMethodCallWrites`, `TestCallWritesDecideDirection`, `TestResolveCallWrites` (unit, `test_class_static_field_writes.py`); `test_a_global_a_library_call_writes_is_expected` and five more (`test_test_specs_view.py`) | row 4: a call that writes is a write -- `memset(&x, ..)`, a function writing what it is handed, a method writing its object (one with no body: when not `const`); a `const` method or pointer, a method that writes nothing, `memcpy`'s source and a mocked callee's write stay out |
 | SWE3-UI-05 | `test_global_variable_direction_is_inout` | globals are `In/Out` |
 | SWE3-UI-06 | `test_sourcedest_includes_cross_unit_callers`, `test_caller_units_populated`; `test_caller_unit_appears_in_source_dest` (unit); `test_source_destination_still_names_the_partner_units` (`test_docx.py`) | every other calling unit |
 | SWE3-UI-06 | `test_no_layer_qualified_id_reaches_the_document` (`test_docx.py`) | the layer prefix is dropped |

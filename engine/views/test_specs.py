@@ -425,6 +425,8 @@ def _global_ids(func, which, functions_data, mocked_ids):
     transitive field, keeps the boundary honoured at any depth.
     """
     out = set(func.get(f"{which}GlobalIds") or [])
+    if which == "writes":
+        out |= _call_written(func, "global", mocked_ids)
     seen = set()
     stack = [cid for cid in (func.get("callsIds") or []) if cid not in mocked_ids]
     while stack:
@@ -436,8 +438,18 @@ def _global_ids(func, which, functions_data, mocked_ids):
         if not callee:
             continue
         out |= set(callee.get(f"{which}GlobalIds") or [])
+        if which == "writes":
+            out |= _call_written(callee, "global", mocked_ids)
         stack.extend(c for c in (callee.get("callsIds") or []) if c not in mocked_ids)
     return out
+
+
+def _call_written(func, kind, mocked_ids):
+    """The globals or parameters `func` writes through a call that runs in this spec (S3-22,
+    `writesByCall`): `memset(&g_s, ..)`, an inlined helper writing what it is handed. A mocked
+    callee never runs, so what it would write is not an output here -- as for its globals."""
+    return {b[kind] for b in (func.get("writesByCall") or [])
+            if b.get(kind) and b.get("callee") not in mocked_ids}
 
 
 def _trace_derivation(name, func, functions_data, global_variables_data, mocked_ids,
@@ -509,7 +521,7 @@ def _trace_derivation(name, func, functions_data, global_variables_data, mocked_
     logger.debug("\n".join(lines))
 
 
-def _out_parameter_entries(func, params, dd):
+def _out_parameter_entries(func, params, dd, mocked_ids=frozenset()):
     """Expected-Results entries for out-parameters the function actually writes.
 
     The signature alone only says a parameter *could* be written.
@@ -528,8 +540,11 @@ def _out_parameter_entries(func, params, dd):
     go unasserted. That is the safe direction to fail: a missing assertion is a gap a
     reviewer can see, whereas an unprovable one costs a tester real time.
     Regenerating needs a full re-parse, not `--from-phase 2`.
+
+    A parameter handed to a call that writes it (`fill(pOut)`, S3-22) is written too, when
+    that call runs in the spec (`mocked_ids` names the ones that do not).
     """
-    written = set(func.get("writesParams") or [])
+    written = set(func.get("writesParams") or []) | _call_written(func, "param", mocked_ids)
     return [{"kind": "outParameter", "name": p.get("name", ""),
              "type": p.get("type", ""),
              "text": _ranged(p.get("type", ""), p.get("name", ""), dd)}
@@ -597,7 +612,7 @@ def _build_spec(fid, func, unit_key, unit_name, functions_data,
                       precondition, input_entries)
 
     # ---- Expected Results -------------------------------------------------
-    out_params = _out_parameter_entries(func, params, dd)
+    out_params = _out_parameter_entries(func, params, dd, mocked_ids)
     written_globals = []
     for gid in sorted(writes):
         g = global_variables_data.get(gid)

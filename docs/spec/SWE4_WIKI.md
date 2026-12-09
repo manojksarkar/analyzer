@@ -177,6 +177,10 @@ used for.
 - **Every return in the function gets its own entry** — one per exit, not one range covering them all.
 - Then one entry per out-parameter written and per global written, with its range in brackets,
   `[lower-upper]`, the same way Input writes them.
+- A variable handed to a call that writes it counts as written (`memset(&g_x, 0, n)`, a pointer
+  parameter passed to a helper that writes it, `g_list.clear()` when `clear` writes the list), when that
+  call runs in the test: a library function or a helper of the same unit. A mocked function does not
+  run, so what it would write is not listed.
 - Nothing changes → say so explicitly.
 
 ### Test Platform

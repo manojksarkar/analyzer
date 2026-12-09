@@ -310,7 +310,7 @@ MW = os.path.join(MW_DIR, "MemberWrites.cpp")
 def _clear_member_state(P):
     for store in (P.globals_data, P.functions, P.global_access_reads, P.global_access_writes,
                   P.param_writes, P.member_writes, P.self_calls, P._local_aliases,
-                  P.call_graph, P.reverse_call_graph):
+                  P.call_graph, P.reverse_call_graph, P.call_arg_writes, P.virtual_callees):
         store.clear()
     P._visited_global_access_keys.clear()
     P._visited_call_keys.clear()
@@ -491,6 +491,8 @@ def params(parser_mod):
                     "globals": set(P.global_access_writes.get(k, ())),
                     "members": set(P.member_writes.get(k, ())),
                     "returnType": c.result_type.spelling,
+                    # (callee name, index, target): a call that may write an argument (S3-22)
+                    "calls": {(cn, ci, tgt) for _ck, cn, ci, tgt in P.call_arg_writes.get(k, ())},
                 }
     finally:
         P.is_project_file = real
@@ -513,7 +515,7 @@ class TestParamWrites:
         ("pwWalk",         set()),       # pNode = pNode->next moves the copy
         ("pwByValue",      set()),       # its own copy
         ("pwClearNext",    set()),       # next = pNode->next points at another object
-        ("pwPassOn",       set()),       # passed on to pwClearNode: not followed
+        ("pwPassOn",       set()),       # passed on to pwClearNode: a call (below, S3-22)
     ])
     def test_the_parameters_written(self, params, fn, written):
         assert params[fn]["params"] == written, fn
@@ -527,6 +529,11 @@ class TestParamWrites:
     def test_nothing_else_is_written(self, params):
         assert not any(p["globals"] or p["members"] for p in params.values())
 
+    def test_a_parameter_passed_on_is_a_call_that_may_write(self, params):
+        """`pwClearNode(pNode)`: Phase 2 asks pwClearNode's body (S3-22)."""
+        assert params["pwPassOn"]["calls"] == {("pwClearNode", 0, ("param", "pNode"))}
+        assert {fn for fn, p in params.items() if p["calls"]} == {"pwPassOn"}
+
 
 class TestParamWritesDecideDirection:
     """Phase 2 (`derive_directions`) over the parser's facts for the fixture."""
@@ -535,12 +542,21 @@ class TestParamWritesDecideDirection:
     def directions(self, params):
         from model_deriver import derive_directions
 
-        functions = {fn: {"qualifiedName": fn, "returnType": p["returnType"]}
+        from model_deriver import _resolve_call_writes
+
+        functions = {fn: {"qualifiedName": fn, "returnType": p["returnType"],
+                          "parameters": [{"name": a} for a in sorted(p["own"])]}
                      for fn, p in params.items()}
         for fn, p in params.items():
             own = p["params"] & p["own"]             # what build_metadata stores
             if own:
                 functions[fn]["writesParams"] = sorted(own)
+            calls = [{"callee": cn if cn in params else "", "name": cn, "index": ci, tk: tv}
+                     for cn, ci, (tk, tv) in sorted(p["calls"])
+                     if tk != "param" or tv in p["own"]]     # build_metadata's own-parameter filter
+            if calls:
+                functions[fn]["callArgWrites"] = calls
+        _resolve_call_writes(functions)
         derive_directions(functions, {})
         return functions
 
@@ -555,7 +571,7 @@ class TestParamWritesDecideDirection:
         ("pwWalk",         "Out"),
         ("pwByValue",      "Out"),
         ("pwClearNext",    "Out"),
-        ("pwPassOn",       "Out"),
+        ("pwPassOn",       "In"),     # pwClearNode writes what it is handed (S3-22)
         ("pwLambda",       "Out"),
     ])
     def test_direction(self, directions, fn, direction):
@@ -692,3 +708,269 @@ class TestVoidTypedefDecidesDirection:
         fns = {"f": {"qualifiedName": "vrStore", "returnType": "VOID", "writesGlobalIds": ["g"]}}
         derive_directions(fns, {})
         assert fns["f"]["directionReason"] == "Out: returns a value (VOID)."
+
+
+# ---------------------------------------------------------------------------------------
+# A call that writes is a write (S3-22; SWE3_WIKI SWE3-UI-05 rows 3-4): a variable handed to
+# a call by address or by reference, and the object a non-const method is called on. The
+# parser records what each call MAY write (a non-const pointer or reference parameter);
+# Phase 2 asks the callee's body, or its declaration when the project has no body for it.
+# Fixture: Direction/CallWrites.{h,cpp}, memset and memcpy from ExternalLib/ExtMem.h (outside
+# the project, as <string.h> is); App/Main.cpp calls every function in it.
+# ---------------------------------------------------------------------------------------
+
+CW = os.path.join(MW_DIR, "CallWrites.cpp")
+
+
+def _call_facts(P, path):
+    """{function name: its entry as build_metadata stores it} for one translation unit:
+    globals by qualified name, callees by function name ("" for one outside the project)."""
+    from clang import cindex
+
+    tu = cindex.Index.create().parse(path, args=["-x", "c++", "-std=c++14", f"-I{MW_DIR}"])
+    fatal = [d.spelling for d in tu.diagnostics if d.severity >= 3]
+    assert not fatal, f"fixture does not compile: {fatal}"
+    real = P.is_project_file
+    P.is_project_file = lambda p: "ExternalLib" not in p.replace("\\", "/")
+    try:
+        _clear_member_state(P)
+        P.visit_definitions(tu.cursor)
+        P.visit_global_access(tu.cursor)
+        names = {k: f["functionName"] for k, f in P.functions.items()}
+
+        def gname(v):
+            return P.globals_data[v]["qualifiedName"]
+
+        out = {}
+        for k, f in P.functions.items():
+            own = {p.get("name") for p in f.get("parameters") or []}
+            calls = []
+            for ck, cn, ci, (tk, tv) in sorted(P.call_arg_writes.get(k, ()), key=str):
+                if tk == "param" and tv not in own:
+                    continue
+                calls.append({"callee": names.get(ck, ""), "name": cn, "index": ci,
+                              tk: gname(tv) if tk == "global" else tv,
+                              **({"virtual": True} if ci < 0 and ck in P.virtual_callees else {})})
+            e = {"qualifiedName": f.get("qualifiedName") or f["functionName"],
+                 "returnType": f.get("returnType", ""),
+                 "parameters": f.get("parameters") or [],
+                 "writesGlobalIds": sorted(gname(v) for v in P.global_access_writes.get(k, ())),
+                 "readsGlobalIds": sorted(gname(v) for v in P.global_access_reads.get(k, ())),
+                 "writesMembers": sorted(P.member_writes.get(k, ())),
+                 "writesParams": sorted(P.param_writes.get(k, set()) & own),
+                 "callArgWrites": calls}
+            out[names[k]] = {kk: v for kk, v in e.items() if v or kk == "returnType"}
+    finally:
+        P.is_project_file = real
+        _clear_member_state(P)
+    return out
+
+
+@pytest.fixture(scope="module")
+def calls(parser_mod):
+    return _call_facts(parser_mod, CW)
+
+
+def _bindings(entry):
+    return {(b["name"], b["index"], next((k, b[k]) for k in ("global", "member", "param") if k in b))
+            for b in entry.get("callArgWrites") or []}
+
+
+class TestCallArgWrites:
+    """What each call MAY write: the arguments taken as a non-const pointer or reference.
+    The exact sets -- a pointer to const, a value, memcpy's source stay out."""
+
+    @pytest.mark.parametrize("fn, bindings", [
+        ("cwMemset",        {("memset", 0, ("global", "g_cwRec"))}),     # f(&x, N)
+        ("cwMemcpy",        {("memcpy", 0, ("global", "g_cwCopy"))}),    # not the const source
+        ("cwFillGlobal",    {("cwFill", 0, ("global", "g_cwA"))}),
+        ("cwLookGlobal",    {("cwLookOnly", 0, ("global", "g_cwA"))}),   # Phase 2 asks the body
+        ("cwPeekGlobal",    set()),                                      # const int *
+        ("cwRefGlobal",     {("cwSetRef", 0, ("global", "g_cwB"))}),     # int &
+        ("cwLibGlobal",     {("cwLibWrite", 0, ("global", "g_cwB"))}),
+        ("cwLibReadGlobal", set()),                                      # const int *
+        ("cwFillTable",     {("cwFill", 0, ("global", "g_cwTab"))}),     # an array passed
+        ("cwPassOn",        {("cwFill", 0, ("param", "pOut"))}),         # a parameter passed on
+        ("cwPassOnGlobal",  {("cwPassOn", 0, ("global", "g_cwC"))}),
+        ("cwFillMember",    {("cwFill", 0, ("member", "CwOwner::m_x"))}),
+        ("cwClearGlobalList", {("cwClear", -1, ("global", "g_cwList"))}),  # its object
+        ("cwTouchGlobalList", {("cwTouch", -1, ("global", "g_cwList"))}),  # Phase 2 asks the body
+        ("cwLibResetGlobalList", {("cwLibReset", -1, ("global", "g_cwList"))}),
+        ("cwCountGlobalList", set()),                                    # a const method
+        ("cwClearVia",      {("cwClear", -1, ("param", "pList"))}),      # what pList points at
+        ("cwReset",         {("cwClear", -1, ("member", "CwOwner::m_list"))}),
+        ("cwLook",          set()),                                      # a const method
+        ("cwFill",          set()),                                      # v is an int
+    ])
+    def test_the_arguments_a_call_may_write(self, calls, fn, bindings):
+        assert _bindings(calls[fn]) == bindings, fn
+
+    def test_a_library_function_is_no_function_of_the_project(self, calls):
+        assert "memset" not in calls
+        assert [b["callee"] for b in calls["cwMemset"]["callArgWrites"]] == [""]
+
+    def test_a_function_only_declared_is_no_function_of_the_project(self, calls):
+        """The parser keeps definitions only: cwLibWrite, declared and never defined, is
+        taken at its declaration, like memset."""
+        assert "cwLibWrite" not in calls
+        assert [b["callee"] for b in calls["cwLibGlobal"]["callArgWrites"]] == [""]
+
+
+class TestMethodCallWrites:
+    """The object a non-const method is called on is a call binding at index -1, for Phase 2
+    to decide by the method's body -- not the caller's own write. A const method is not one."""
+
+    @pytest.mark.parametrize("fn", ["cwClearGlobalList", "cwTouchGlobalList", "cwCountGlobalList"])
+    def test_a_global_object_is_read_by_name(self, calls, fn):
+        assert not calls[fn].get("writesGlobalIds"), fn
+        assert calls[fn].get("readsGlobalIds") == ["g_cwList"], fn
+
+    def test_nor_a_member_or_a_parameter_by_itself(self, calls):
+        assert not calls["cwReset"].get("writesMembers")
+        assert not calls["cwClearVia"].get("writesParams")
+
+    def test_on_its_own_object_is_not_one(self, calls):
+        """`m_n = 0` inside CwList::cwClear is its own member, as before."""
+        assert calls["cwClear"].get("writesMembers") == ["CwList::m_n"]
+        assert not calls["cwTouch"].get("writesMembers")
+
+
+class TestCallWritesDecideDirection:
+    """Phase 2 (`_resolve_call_writes`, the propagation, `derive_directions`) over the parser's
+    facts for the fixture."""
+
+    @pytest.fixture(scope="class")
+    def derived(self, calls):
+        import copy
+
+        from model_deriver import _propagate_global_access, _resolve_call_writes, derive_directions
+
+        functions = copy.deepcopy(calls)
+        _resolve_call_writes(functions)
+        _propagate_global_access(functions)
+        derive_directions(functions, {})
+        return functions
+
+    @pytest.mark.parametrize("fn, direction, reason", [
+        ("cwMemset", "In", "In: writes global(s) through a call: g_cwRec (via memset)."),
+        ("cwMemcpy", "In", "In: writes global(s) through a call: g_cwCopy (via memcpy)."),
+        ("cwFillGlobal", "In", "In: writes global(s) through a call: g_cwA (via cwFill)."),
+        ("cwLookGlobal", "Out", "Out: reads global(s) g_cwA but writes none."),
+        ("cwPeekGlobal", "Out", "Out: reads global(s) g_cwA but writes none."),
+        ("cwRefGlobal", "In", "In: writes global(s) through a call: g_cwB (via cwSetRef)."),
+        ("cwLibGlobal", "In", "In: writes global(s) through a call: g_cwB (via cwLibWrite)."),
+        ("cwLibReadGlobal", "Out", "Out: reads global(s) g_cwB but writes none."),
+        ("cwFillTable", "In", "In: writes global(s) through a call: g_cwTab (via cwFill)."),
+        ("cwPassOn", "In", "In: writes through parameter(s) by a call: pOut (via cwFill)."),
+        ("cwPassOnGlobal", "In", "In: writes global(s) through a call: g_cwC (via cwPassOn)."),
+        ("cwClearGlobalList", "In", "In: writes global(s) through a call: g_cwList (via cwClear)."),
+        ("cwCountGlobalList", "Out", "Out: reads global(s) g_cwList but writes none."),
+        ("cwTouchGlobalList", "Out", "Out: reads global(s) g_cwList but writes none."),
+        ("cwLibResetGlobalList", "In",
+         "In: writes global(s) through a call: g_cwList (via cwLibReset)."),
+        ("cwClearVia", "In", "In: writes through parameter(s) by a call: pList (via cwClear)."),
+        ("cwReset", "In", "In: writes member variable(s) through a call: m_list (via cwClear)."),
+        ("cwLook", "Out", "Out: accesses no globals (reads none, writes none)."),
+        ("cwFillMember", "In", "In: writes member variable(s) through a call: m_x (via cwFill)."),
+    ])
+    def test_direction(self, derived, fn, direction, reason):
+        assert (derived[fn]["direction"], derived[fn]["directionReason"]) == (direction, reason)
+
+    def test_memcpys_source_is_read_not_written(self, derived):
+        assert derived["cwMemcpy"]["writesByCall"] == [
+            {"callee": "", "name": "memcpy", "index": 0, "global": "g_cwCopy"}]
+        assert "g_cwRec" in derived["cwMemcpy"]["readsGlobalIds"]
+
+    def test_the_body_decides_over_the_declaration(self, derived):
+        """cwLookOnly takes `int *` but only reads through it: no write."""
+        assert "writesByCall" not in derived["cwLookGlobal"]
+
+    def test_a_write_through_a_call_reaches_the_callers(self, derived):
+        """runCallWriteTests is not here, so: cwPassOnGlobal's g_cwC is in its transitive set."""
+        assert derived["cwPassOnGlobal"]["writesGlobalIdsTransitive"] == ["g_cwC"]
+
+
+class TestResolveCallWrites:
+    """`_resolve_call_writes` on its own: recomputed every run, never kept."""
+
+    def _fns(self, writes):
+        return {
+            "caller": {"qualifiedName": "caller", "returnType": "void",
+                       "callArgWrites": [{"callee": "fill", "name": "fill", "index": 0,
+                                          "global": "g"}],
+                       "writesByCall": [{"callee": "fill", "name": "fill", "index": 0,
+                                         "global": "g"}]},      # last run's verdict
+            "fill": {"qualifiedName": "fill", "returnType": "void",
+                     "parameters": [{"name": "p", "type": "int *"}],
+                     **({"writesParams": ["p"]} if writes else {})},
+        }
+
+    def test_a_callee_that_stops_writing_takes_the_callers_write_with_it(self):
+        from model_deriver import _resolve_call_writes
+
+        fns = self._fns(writes=False)
+        _resolve_call_writes(fns)
+        assert "writesByCall" not in fns["caller"]
+
+    def test_a_callee_that_writes(self):
+        from model_deriver import _resolve_call_writes
+
+        fns = self._fns(writes=True)
+        _resolve_call_writes(fns)
+        assert fns["caller"]["writesByCall"][0]["global"] == "g"
+
+    @staticmethod
+    def _object(**caller):
+        """A method `m` called on the global g's object, as `g.m()`: index -1."""
+        b = {"callee": "m", "name": "m", "index": -1, "global": "g"}
+        return {"caller": {"qualifiedName": "caller", "returnType": "void",
+                           "callArgWrites": [b], **caller}}
+
+    @pytest.mark.parametrize("method, written", [
+        ({"writesMembers": ["C::n"]}, True),                 # its body writes a member
+        ({}, False),                                         # non-const, writes nothing
+        ({"selfCallIds": ["helper"]}, True),                 # through its own helper
+    ])
+    def test_the_object_by_the_methods_body(self, method, written):
+        from model_deriver import _resolve_call_writes
+
+        fns = self._object()
+        fns["m"] = {"qualifiedName": "C::m", "returnType": "void", **method}
+        fns["helper"] = {"qualifiedName": "C::helper", "returnType": "void",
+                         "writesMembers": ["C::n"]}
+        _resolve_call_writes(fns)
+        assert ("writesByCall" in fns["caller"]) is written
+
+    def test_a_method_with_no_body_is_taken_at_its_declaration(self):
+        """The parser kept only the non-const ones: a library class's `clear()` writes."""
+        from model_deriver import _resolve_call_writes
+
+        fns = self._object()
+        fns["caller"]["callArgWrites"][0]["callee"] = ""
+        _resolve_call_writes(fns)
+        assert fns["caller"]["writesByCall"][0]["global"] == "g"
+
+    @pytest.mark.parametrize("override_writes, written", [(False, False), (True, True)])
+    def test_a_virtual_call_by_the_overrides_it_reaches(self, override_writes, written):
+        """`op->apply()` on a pure virtual method: the overrides the call graph spread it to,
+        same name, decide; a method of another name the caller calls does not."""
+        from model_deriver import _resolve_call_writes
+
+        fns = self._object(callsIds=["D::m", "other"])
+        b = fns["caller"]["callArgWrites"][0]
+        b.update(callee="", virtual=True)
+        fns["D::m"] = {"qualifiedName": "D::m", "returnType": "void",
+                       **({"writesMembers": ["D::n"]} if override_writes else {})}
+        fns["other"] = {"qualifiedName": "C::other", "returnType": "void",
+                        "writesMembers": ["C::n"]}
+        _resolve_call_writes(fns)
+        assert ("writesByCall" in fns["caller"]) is written
+
+    def test_a_value_returned_still_means_out(self):
+        """Rule 2 is before the write rules."""
+        from model_deriver import derive_directions
+
+        fns = {"f": {"qualifiedName": "f", "returnType": "int",
+                     "writesByCall": [{"callee": "", "name": "memset", "index": 0, "global": "g"}]}}
+        derive_directions(fns, {})
+        assert fns["f"]["direction"] == "Out"

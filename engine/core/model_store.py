@@ -75,6 +75,10 @@ _FN_PAYLOAD_FIELDS = (
     # A return written as a typedef of void (`VOID`): no value, for Direction rule 2 and the
     # Output Name (S3-23). Dropped here, a VOID function reads `Out: returns a value` again.
     "returnsVoid",
+    # A call that writes (S3-22): `callArgWrites`, the parser's arguments a call may write
+    # through; `writesByCall`, Phase 2's verdict on them, which the views read (SWE.4's written
+    # globals and out-parameters). Dropped here, `memset(&g_s, ..)` reads as a read of g_s again.
+    "callArgWrites", "writesByCall",
 )
 # `description` is LLM-generated (llm.enrichment.variableEnrichment) and renders in the DOCX
 # unit-header table, so losing it costs real document content — yet it was absent here, so

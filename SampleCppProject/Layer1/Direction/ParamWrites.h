@@ -27,5 +27,5 @@ void pwMarkViaRef(PwNode* pNode);                // In: through a local referenc
 void pwWalk(PwPool::P_PwNode pNode);             // Out: moves the pointer, writes nothing
 void pwByValue(PwNode node);                     // Out: writes its own copy
 void pwClearNext(PwPool::P_PwNode pNode);        // Out: a pointer copied from pNode->next
-void pwPassOn(PwNode* pNode);                    // Out: passed on, not followed
+void pwPassOn(PwNode* pNode);                    // In: passed on to pwClearNode, which writes it (S3-22)
 void pwLambda();                                 // Out: the lambda's parameter, not its own

@@ -39,7 +39,10 @@ def _src(rel):
                                    # Direction: own members written, methods called on itself
                                    "writesMembers", "selfCallIds",
                                    # Direction rule 2 and the Output Name: a VOID return
-                                   "returnsVoid"])
+                                   "returnsVoid",
+                                   # A call that writes (S3-22): Phase 1's candidates,
+                                   # Phase 2's verdict (read by SWE.4)
+                                   "callArgWrites", "writesByCall"])
 def test_field_is_carried_by_the_store(field):
     """Each of these reaches Phase 2 only through the payload allow-list."""
     from core.model_store import _FN_PAYLOAD_FIELDS
@@ -84,6 +87,7 @@ def test_the_parsers_function_entry_carries_returns_void():
     parse entry and not copied there never reaches the store at all (S3-23)."""
     src = _src(os.path.join("engine", "parser.py"))
     assert 'functions_dict[fid]["returnsVoid"] = True' in src
+    assert 'functions_dict[fid]["callArgWrites"] = sorted(' in src
 
 
 def test_globals_carry_their_class_scope():
