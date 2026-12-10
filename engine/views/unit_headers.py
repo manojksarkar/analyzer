@@ -456,6 +456,36 @@ def _orphan_owners(uses_by_unit: dict, header_component, unit_names: dict) -> Di
     return lent
 
 
+def _record_names(dd: dict) -> Tuple[set, set]:
+    """Qualified and bare names of every struct, class and union in the data dictionary.
+
+    The parser records a record only from a file in the component map, so a class declared
+    outside the map is in neither set.
+    """
+    qualified, bare = set(), set()
+    for t in dd.values():
+        if t.get("kind") in RECORD_KINDS:
+            if t.get("qualifiedName"):
+                qualified.add(t["qualifiedName"])
+            if t.get("name"):
+                bare.add(t["name"])
+    return qualified, bare
+
+
+def _class_has_row(g: dict, qualified: set, bare: set) -> bool:
+    """True when the class of the static member `g` has a record in the model, so its row
+    in the unit header table declares the member (SWE3-UH-01 row 5).
+
+    `qualifiedName` carries the namespaces, `className` only the classes; either naming the
+    record is enough, and so is its bare name: in doubt the member stays in its class's
+    row, as before S3-27.
+    """
+    qn = g.get("qualifiedName") or ""
+    owner = qn.rsplit("::", 1)[0] if "::" in qn else ""
+    cls = (g.get("className") or "").strip()
+    return owner in qualified or cls in qualified or cls.rsplit("::", 1)[-1] in bare
+
+
 def build_rows(
     unit_info: dict,
     interfaces: list,
@@ -527,14 +557,20 @@ def build_rows(
         if (((global_variables_data or {}).get(g) or {}).get("value") or "").strip()
     }
 
+    _records = None
     for gid in _gids:
         g = (global_variables_data or {}).get(gid) or {}
         # A class's static member is already listed inside that class's own declaration, so
         # its out-of-line definition does not get a row of its own -- `int Foo::s_count = 0;`
         # would repeat what `static int s_count;` in the class already said. The cost is the
         # initial value, which lives only in the definition; accepted (client, 2026-09-23).
+        # A class declared outside the component map has no row anywhere, so there the
+        # definition is the member's only row (S3-27).
         if (g.get("className") or "").strip():
-            continue
+            if _records is None:
+                _records = _record_names(dd)
+            if _class_has_row(g, *_records):
+                continue
         if not (g.get("value") or "").strip() and g.get("qualifiedName") in _valued:
             continue
         loc = g.get("location") or {}

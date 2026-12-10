@@ -39,6 +39,11 @@
   after 2000 lines, it is cut there with a warning in the run log. With a `{` in each branch of an `#if`,
   only the branch the declaration starts in counts; the other branches stay in the cell as written. A `#define` keeps its `\`-joined lines.
   Nothing readable at the recorded line: the row shows the symbol's name, so no row is blank.
+- A static member's definition (`int C::s_x = 0;`) is left out when the class has a record in the
+  model (`_class_has_row`: its qualified or bare name), since that record's row declares the member.
+  The parser records a class only from a file in the component map, so a class declared outside the
+  map has no row anywhere, and its definition is listed by the unit that holds it (S3-27, 2026-12-10).
+  Fixture: `ExternalLib/ExtLimits.h`, defined in `Diag/LongDeclShapes.cpp`.
 - `using T = …;` is a typedef. A record with no name is shown by the typedef that names it; the extra name
   in `} one_s, *one_s_2;` is dropped (the typedef row shows the line). Two same-named statics with no value
   stay two rows. A macro defined in each `#if` branch is listed once, from the active branch; when libclang

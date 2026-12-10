@@ -1,4 +1,5 @@
 #include "LongDeclShapes.h"
+#include "../../ExternalLib/ExtLimits.h"
 
 // Uses every type above, so they are genuinely this unit's own and the unit has a function.
 int longShapesChecksum(void) {
@@ -18,3 +19,7 @@ int longShapesChecksum(void) {
     (void)cond; (void)after;
     return (int)OP_LAST;
 }
+
+// Case 12 (S3-27): a static member of a class declared outside the component map. No unit
+// lists ExtLimits, so this definition is listed, with its value.
+int ExtLimits::s_max = 100;

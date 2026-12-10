@@ -104,7 +104,7 @@ Appendix A  Design Guideline
 <tr><td>2. Listed whatever its access or marking (<code>PRIVATE</code>, <code>static</code>)</td></tr>
 <tr><td>3. Listed whether or not it is used (a change is planned)</td></tr>
 <tr><td>4. Not listed: include guards, local variables, a type declared inside a class (the class row shows it)</td></tr>
-<tr><td>5. A static member's definition in the <code>.cpp</code> is not listed: the class row declares the member, without its starting value</td></tr>
+<tr><td>5. A static member's definition in the <code>.cpp</code> is not listed: the class row declares the member, without its starting value. A class declared outside the component map has no row, so there the definition is listed, with its starting value</td></tr>
 <tr><td>6. A symbol declared twice is listed once: an enum and its typedef; an <code>extern</code> and its definition (the one with the value)</td></tr>
 <tr><td>7. Rows are sorted by declaration text</td></tr>
 <tr><td rowspan="3" nowrap valign="middle" style="white-space:nowrap; vertical-align:middle"><b>SWE3-UH-02</b></td><td rowspan="3" valign="middle" style="vertical-align:middle"><b>Declaration column</b></td><td>1. Exactly as written in the source, markings and keywords kept, in full over as many lines as it takes</td></tr>

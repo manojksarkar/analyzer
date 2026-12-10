@@ -348,6 +348,22 @@ CLASS_STATIC_GLOBALS = {
     },
 }
 
+# S3-27: `ExtLimits` has no record (declared outside the component map); `ns::Free` has one.
+OUTSIDE_STATICS = {
+    "Comp/UserUnit.cpp:90": {
+        "variableId": "Comp/UserUnit.cpp:90", "variableName": "s_max",
+        "qualifiedName": "ExtLimits::s_max", "className": "ExtLimits",
+        "visibility": "public", "value": "100",
+        "location": {"file": "Comp/UserUnit.cpp", "line": 90},
+    },
+    "Comp/UserUnit.cpp:91": {
+        "variableId": "Comp/UserUnit.cpp:91", "variableName": "s_y",
+        "qualifiedName": "ns::Free::s_y", "className": "Free",
+        "visibility": "public", "value": "2",
+        "location": {"file": "Comp/UserUnit.cpp", "line": 91},
+    },
+}
+
 
 class TestRecordRows:
     def _rows(self, dd=None, globals_data=None):
@@ -387,6 +403,20 @@ class TestRecordRows:
         decls = _decls(self._rows(globals_data=CLASS_STATIC_GLOBALS))
         assert "Owner::s_count" not in decls
         assert "g_fileScope" in decls
+
+    def test_a_static_of_a_class_outside_the_map_keeps_its_row(self):
+        """S3-27: a class declared outside the component map has no record, so no class row
+        declares its member -- the definition is the member's only row, with its value."""
+        by = {r["declaration"]: r["information"]
+              for r in self._rows(globals_data={**CLASS_STATIC_GLOBALS, **OUTSIDE_STATICS})}
+        assert by.get("ExtLimits::s_max") == "100"
+        assert "Owner::s_count" not in by          # its class's row declares it, as before
+        assert "ns::Free::s_y" not in by           # matched by the namespaced name
+
+    def test_without_the_record_the_in_map_static_would_be_listed(self):
+        """The record decides, nothing else: drop Owner's and its definition comes back."""
+        dd = {k: v for k, v in RECORD_DD.items() if k != "Owner"}
+        assert "Owner::s_count" in _decls(self._rows(dd=dd, globals_data=CLASS_STATIC_GLOBALS))
 
 
 class TestDeclarationsOnly:
