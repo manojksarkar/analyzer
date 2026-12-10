@@ -169,6 +169,40 @@ def test_a_declaration_that_never_closes_stops_at_the_limit_and_says_so(tmp_path
     assert "never closed" in logged[0][0]
 
 
+# --- an `#if` with a `{` in each branch ----------------------------------------------
+# Only the branch a declaration starts in counts its braces; the other branches stay in the
+# cell as written. Counting both held the record open, and its cell ran on through every
+# declaration after it (S3-33).
+
+@pytest.mark.parametrize("text, start, last", [
+    # the class's first line, one per branch; the `#if` opens above the start line
+    ("#ifndef WIDE\nclass C : public B {\n#else\nclass C : public B, public X {\n#endif\n"
+     "    int m;\n};\n", 2, "};"),
+    # three branches
+    ("#if A\nclass C {\n#elif B\nclass C : public B {\n#else\nclass C : public X {\n#endif\n"
+     "    int m;\n};\n", 2, "};"),
+    # an `#if` opened inside the record, a member's `{` in each branch
+    ("struct C {\n#if A\n    union {\n#else\n    struct {\n#endif\n        int a;\n    } u;\n"
+     "    int m;\n};\n", 1, "};"),
+])
+def test_a_brace_in_each_if_branch_does_not_hold_the_record_open(tmp_path, text, start, last):
+    src = tmp_path / "U.h"
+    src.write_text(text + "\ntypedef unsigned int After_t;\n", encoding="utf-8")
+    snippet = dx._read_decl_snippet(str(src), start, kind="struct" if "struct C" in text
+                                    else "class")
+    assert snippet.splitlines()[-1] == last
+    assert "    int m;" in snippet.splitlines()
+    assert "After_t" not in snippet
+
+
+def test_a_record_with_no_if_reads_as_before(tmp_path):
+    src = tmp_path / "U.h"
+    src.write_text("class C : public B {\n    int m;\n};\n\nclass D {\n    int n;\n};\n",
+                   encoding="utf-8")
+    assert dx._read_decl_snippet(str(src), 1, kind="class") == \
+        "class C : public B {\n    int m;\n};"
+
+
 @pytest.mark.parametrize("line, in_block, code, still_open", [
     ("int a; // {", False, "int a; ", False),
     ("x /* { */ y", False, "x  y", False),
@@ -239,8 +273,10 @@ def _shape_rows():
         src = fh.read().splitlines()
     dd = {}
     for n, text in enumerate(src, 1):
-        m = re.match(r"^(class|struct|union|enum) (\w+) \{$", text)
-        if m:
+        m = (re.match(r"^(class|struct|union|enum) (\w+) \{$", text)
+             or re.match(r"^(class) (\w+) : public \w+ \{$", text))
+        # The first spelling wins: CondHead's first line is in the branch that is compiled.
+        if m and m.group(2) not in dd:
             dd[m.group(2)] = {"kind": m.group(1), "name": m.group(2),
                               "location": {"file": "LongDeclShapes.h", "line": n}}
         elif text == "typedef struct {":
@@ -278,7 +314,19 @@ def test_every_long_declaration_is_listed_whole(name, n_lines, last_member, clos
 def test_the_fixture_lists_each_type_once_and_nothing_else():
     assert sorted(_shape_rows()) == sorted([
         "LongRegisterBank", "LongFrame", "LongWord", "LongOpcode", "LongPacket_t",
-        "BraceInComment", "OpenBraceInComment", "BraceInString", "Exactly60", "Exactly61"])
+        "BraceInComment", "OpenBraceInComment", "BraceInString", "Exactly60", "Exactly61",
+        "CondHeadBase", "CondHead", "CondHeadAfter"])
+
+
+def test_a_class_head_in_an_if_ends_at_its_own_brace():
+    """S3-33: the class keeps its other `#if` branch as written and stops at its `};`; the
+    class after it is not in its cell."""
+    assert _shape_rows()["CondHead"] == [
+        "class CondHead : public CondHeadBase {", "#else",
+        "class CondHead : public CondHeadBase, public CondHeadWide {", "#endif",
+        "public:", "    int ownMember;", "};"]
+    assert _shape_rows()["CondHeadAfter"] == [
+        "class CondHeadAfter {", "public:", "    int afterMember;", "};"]
 
 
 def test_the_long_class_keeps_its_inline_method_as_a_declaration():

@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-10 | A `{` in each branch of an `#if` no longer holds a unit header declaration open (BACKLOG S3-33) | [17](17-2026-11-26b.md) |
 | 2026-12-08c | A write inside a macro, and a whole-object `=`, are writes (BACKLOG S3-21) | [17](17-2026-11-26b.md) |
 | 2026-12-08b | A pointer moved along an array points into the same object (BACKLOG S3-31) | [17](17-2026-11-26b.md) |
 | 2026-12-08 | A call that writes is a write (BACKLOG S3-22) | [17](17-2026-11-26b.md) |

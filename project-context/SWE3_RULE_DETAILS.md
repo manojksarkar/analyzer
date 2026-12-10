@@ -36,7 +36,8 @@
 ## UH — Unit header
 
 - A declaration is read until its brackets close (one in a comment or a string does not count); still open
-  after 2000 lines, it is cut there with a warning in the run log. A `#define` keeps its `\`-joined lines.
+  after 2000 lines, it is cut there with a warning in the run log. With a `{` in each branch of an `#if`,
+  only the branch the declaration starts in counts; the other branches stay in the cell as written. A `#define` keeps its `\`-joined lines.
   Nothing readable at the recorded line: the row shows the symbol's name, so no row is blank.
 - `using T = …;` is a typedef. A record with no name is shown by the typedef that names it; the extra name
   in `} one_s, *one_s_2;` is dropped (the typedef row shows the line). Two same-named statics with no value

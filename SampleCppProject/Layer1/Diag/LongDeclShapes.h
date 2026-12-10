@@ -508,3 +508,27 @@ public:
     int s56;
     int s57;
 };
+
+// 11. A class whose first line sits in an `#if`, with a `{` in each branch. Only the branch
+//     the class starts in counts its braces, so the cell ends at the class's own `};` and
+//     keeps the other branch as written. Before, the second `{` held the class open and its
+//     cell ran on through CondHeadAfter to the end of the file. COND_HEAD_WIDE is never
+//     defined, so the first branch is the one compiled.
+class CondHeadBase {
+public:
+    int baseMember;
+};
+
+#ifndef COND_HEAD_WIDE
+class CondHead : public CondHeadBase {
+#else
+class CondHead : public CondHeadBase, public CondHeadWide {
+#endif
+public:
+    int ownMember;
+};
+
+class CondHeadAfter {
+public:
+    int afterMember;
+};

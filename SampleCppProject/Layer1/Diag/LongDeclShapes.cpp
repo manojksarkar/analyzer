@@ -11,7 +11,10 @@ int longShapesChecksum(void) {
     BraceInString inString;
     Exactly60 e60;
     Exactly61 e61;
+    CondHead cond;
+    CondHeadAfter after;
     (void)bank; (void)frame; (void)word; (void)packet; (void)inComment;
     (void)openComment; (void)inString; (void)e60; (void)e61;
+    (void)cond; (void)after;
     return (int)OP_LAST;
 }

@@ -207,6 +207,10 @@ def _struct_info_from_name(name: str, label: str = "Structure") -> str:
 # it silently cut real classes and initializer tables short.
 _MAX_DECL_LINES = 2000
 
+# `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif` -- read on code only, so one in a
+# comment does not count.
+_PP_COND_RE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b")
+
 
 def _code_only(line: str, in_block: bool) -> Tuple[str, bool]:
     """`line` without its comments and string/char literals, so the brace and `;` counts
@@ -259,6 +263,14 @@ def _read_decl_snippet(abs_file: str, start_line: int, *, kind: str) -> str:
     started = False
     in_block = False
     closed = False
+    # Only the `#if` branch the declaration starts in is counted. With a `{` in each branch,
+    #     #ifndef WIDE / class C : public B { / #else / class C : public B, public X { / #endif
+    # counting both held the class open, and its cell ran on through every declaration after
+    # it to the end of the file (S3-33). The other branches stay in the cell, as written.
+    # `pp_skip`: one entry per `#if` opened inside the read, True once its first branch ended;
+    # `outer_skip`: in a later branch of an `#if` opened above the start line.
+    pp_skip: List[bool] = []
+    outer_skip = False
 
     for _ in range(_MAX_DECL_LINES):
 
@@ -276,6 +288,26 @@ def _read_decl_snippet(abs_file: str, start_line: int, *, kind: str) -> str:
             continue
 
         buf.append(line)
+
+        pp = _PP_COND_RE.match(code)
+        if pp:
+            directive = pp.group(1)
+            if directive in ("if", "ifdef", "ifndef"):
+                pp_skip.append(False)
+            elif directive in ("elif", "else"):
+                if pp_skip:
+                    pp_skip[-1] = True
+                else:
+                    outer_skip = True
+            elif pp_skip:
+                pp_skip.pop()
+            else:
+                outer_skip = False
+            i += 1
+            continue
+        if outer_skip or any(pp_skip):
+            i += 1
+            continue
 
         if "{" in code:
             brace_depth += code.count("{")
