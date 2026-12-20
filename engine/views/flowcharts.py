@@ -9,6 +9,7 @@ import sys
 import time
 
 from .registry import register
+from core.config import normalize_clang_args
 from core.macro_input import args_for_scope, normalize_scoped_args
 from utils import (
     KEY_SEP, log, safe_filename, os_type, render_dot_cached, render_dot_many,
@@ -1550,6 +1551,10 @@ def run(model, output_dir, model_dir, config):
             clang_args = layer_target + [a for a in clang_args if a not in layer_target]
         except (json.JSONDecodeError, OSError, AttributeError):
             pass
+
+    # -D_WIN32 for an Arm bare-metal target, from the build or from clang.clangArgs, as Phase 1
+    # adds it (review SWE3-012, core.config.normalize_clang_args): the two parses must agree.
+    clang_args = normalize_clang_args(clang_args)
 
     # Read base_path from metadata.json and layer-scoped include paths from
     # clang_include_paths.json (both written by run.py / Phase 1).

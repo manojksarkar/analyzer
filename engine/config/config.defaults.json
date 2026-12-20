@@ -6,7 +6,8 @@
   },
   "clang": {
     "clangArgs": [
-      "--target=arm-none-eabi"
+      "--target=arm-none-eabi",
+      "-D_WIN32"
     ],
     "includePathsFromProjectWalk": false
   },

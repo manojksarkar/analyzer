@@ -19,6 +19,7 @@ from core.config import (
     clang_config as _clang_config,
     default_clang_macro_defs,
     layer_sources as _layer_sources,
+    normalize_clang_args,
 )
 from core.macro_input import (
     MacroInputError,
@@ -255,7 +256,9 @@ for _arg in default_clang_macro_defs():
 # so a project's own flags still win (clang honours the last --target, -mcpu, -D).
 _CLANG_BASE = list(CLANG_ARGS)
 _extra = _clang.get("clangArgs")
-_CLANG_EXTRA = list(_extra if isinstance(_extra, list) else [_extra]) if _extra else []
+# -D_WIN32 for an Arm bare-metal target (review SWE3-012, core.config.normalize_clang_args).
+_CLANG_EXTRA = normalize_clang_args(
+    (_extra if isinstance(_extra, list) else [_extra]) if _extra else [])
 CLANG_ARGS.extend(_CLANG_EXTRA)
 
 # The build's target flags, per layer (2026-11-25): written by run.py from each core's
@@ -562,7 +565,7 @@ def clang_args_for(file_path: str) -> list:
         _target = target_args_for_layer(layer)
         _seen: set = set(CLANG_ARGS) | set(_target)
         _inc = [_a for _a in _inc if not (_a in _seen or _seen.add(_a))]
-        cached = (_CLANG_BASE + _target + _CLANG_EXTRA + _inc
+        cached = (_CLANG_BASE + _target + _CLANG_EXTRA + _win32_after(_target) + _inc
                   + _args_for_scope(_MACRO_ARGS_BY_SCOPE, layer))
         _LAYER_ARGS_CACHE[layer] = cached
     return cached
@@ -577,6 +580,15 @@ def target_args_for_layer(layer) -> list:
         named = sorted(k for k in _TARGET_ARGS_BY_LAYER if k != "*")
         layer = named[0] if named else "*"
     return list(_TARGET_ARGS_BY_LAYER.get(layer, _TARGET_ARGS_BY_LAYER.get("*", [])))
+
+
+def _win32_after(target: list) -> list:
+    """`-D_WIN32` when a layer's target args name an Arm bare-metal target that clang.clangArgs
+    neither overrides nor follows with a `_WIN32` of its own, else nothing: what a TU of that
+    layer gets after clang.clangArgs. A target in clang.clangArgs itself is in _CLANG_EXTRA
+    already (review SWE3-012, core.config.normalize_clang_args)."""
+    joined = list(target) + _CLANG_EXTRA
+    return normalize_clang_args(joined)[len(joined):]
 
 
 _PROBE_FILE = "analyzer_target_probe.cpp"
@@ -751,7 +763,8 @@ def _fingerprint_args() -> list:
     # and macros. None -- a project with no build flags and no armCompiler -- adds nothing, so
     # such a project's fingerprint is what it was.
     for lname in sorted(_TARGET_ARGS_BY_LAYER):
-        args += [f"--layer-target={lname}"] + _TARGET_ARGS_BY_LAYER[lname]
+        args += ([f"--layer-target={lname}"] + _TARGET_ARGS_BY_LAYER[lname]
+                 + _win32_after(_TARGET_ARGS_BY_LAYER[lname]))
     args.append(f"--parse-options=0x{_TU_PARSE_OPTIONS:x}")
     return args
 

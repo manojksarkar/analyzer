@@ -418,6 +418,36 @@ class TestTheArgsATranslationUnitGets:
         assert "--layer-target=Layer1" in after and after != before
 
 
+class TestWin32ForAnArmTarget:
+    """Review SWE3-012: an Arm bare-metal target leaves _WIN32 undefined; the parse adds it."""
+
+    def test_the_builds_arm_target_alone_gets_win32_after_clang_args(self, layer_state, monkeypatch):
+        P = layer_state
+        monkeypatch.setattr(P, "_CLANG_EXTRA", ["-DFOO=1"])         # no target of the project's
+        P._TARGET_ARGS_BY_LAYER.clear()
+        P._TARGET_ARGS_BY_LAYER.update({"Layer1": M7})
+        args = P.clang_args_for(os.path.join(ROOT, "not_in_any_component.cpp"))
+        n = len(P._CLANG_BASE)
+        assert args[n:n + 4] == M7 + ["-DFOO=1", "-D_WIN32"]
+        assert "-D_WIN32" in P._fingerprint_args()
+
+    def test_a_project_target_after_the_builds_wins(self, layer_state, monkeypatch):
+        P = layer_state
+        monkeypatch.setattr(P, "_CLANG_EXTRA", ["--target=x86_64-pc-windows-msvc"])
+        P._TARGET_ARGS_BY_LAYER.clear()
+        P._TARGET_ARGS_BY_LAYER.update({"Layer1": M7})
+        args = P.clang_args_for(os.path.join(ROOT, "not_in_any_component.cpp"))
+        assert "-D_WIN32" not in args
+
+    def test_win32_in_clang_args_is_not_added_twice(self, layer_state, monkeypatch):
+        P = layer_state
+        monkeypatch.setattr(P, "_CLANG_EXTRA", ["--target=arm-none-eabi", "-D_WIN32"])
+        P._TARGET_ARGS_BY_LAYER.clear()
+        P._TARGET_ARGS_BY_LAYER.update({"Layer1": M7})
+        args = P.clang_args_for(os.path.join(ROOT, "not_in_any_component.cpp"))
+        assert args.count("-D_WIN32") == 1
+
+
 # ---------------------------------------------------------------------------
 # Phase 1: headers that only the compiler has (SampleCppProject/Layer1/Diag/ArmCompilerHeaders.cpp)
 # ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ import json
 from utils import (load_config, norm_path, make_unit_key, path_from_unit_rel, KEY_SEP,
                    resolve_group, short_name, display_name, scoped_name, described_record_keys)
 from core.component_files import HEADER_EXTS, is_header_file, is_source_file
-from core.config import get_component_layer_name
+from core.config import get_component_layer_name, normalize_clang_args
 from core.paths import paths as _paths
 from core.run_context import apply_cli_run_context
 
@@ -106,6 +106,8 @@ def _defined_macros_from_config() -> set:
     args = (cfg.get("clang") or {}).get("clangArgs") or []
     if isinstance(args, str):
         args = [args]
+    # -D_WIN32 for an Arm bare-metal target, as the parse adds it (review SWE3-012).
+    args = normalize_clang_args(args)
     macros = set()
     for arg in args:
         # Accept both "-DFOO" and "-DFOO=VALUE" forms

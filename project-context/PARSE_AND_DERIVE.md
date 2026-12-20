@@ -33,6 +33,7 @@
     (`_CLANG_BASE`: `-x c++ -std=c++14 -I…` and the visibility `-D`s) and the next item, so a
     project's own flags win.
   - Any extras from `config.clang.clangArgs` (`_CLANG_EXTRA`).
+  - **`-D_WIN32` for an Arm bare-metal target** (2026-12-20, "`_WIN32`" below).
   - **User macros** (`--macros <path>` global, `--macros-layer <layer> <path>` per
     layer, or `clang.macrosFile` / `clang.macrosByLayer` in config) — read by
     `core/macro_input.py` from CSV or any accepted JSON shape, then written to
@@ -112,6 +113,28 @@ of its own (`__ARMCC_VERSION`). `_settle_target_args`, first thing in `main()`:
 Tests: `tests/unit/test_toolchain.py`, `test_compile_commands.py` (flags), `test_flowcharts_macro_scope.py`.
 Fixture `SampleCppProject/Layer1/Diag/ArmTarget.cpp`: `ArmV7Barrier` exists only for a v7 CPU,
 `ArmCompilerOnly` only with armclang asked (else `ArmOtherCompiler`).
+
+### `_WIN32` for an Arm bare-metal target (2026-12-20, review SWE3-012)
+
+An Arm bare-metal target leaves `_WIN32` undefined, so code under `#ifdef _WIN32`, or under a
+guard built on it (an emulator build's `#if (TARGET_EMULATOR)`), is cut by the preprocessor before
+libclang sees it, and its boxes are missing from the flowcharts. `core.config.normalize_clang_args`
+adds `-D_WIN32` at the end when the LAST `--target` (joined `--target=X`, or `--target X` /
+`-target X`) contains `arm-none-eabi` -- GCC's `arm-none-eabi` and armclang's `arm-arm-none-eabi`
+-- and no arg sets `_WIN32` already (`-D_WIN32`, `-D_WIN32=v`, `-U_WIN32`, or the separate
+`-D _WIN32` / `-U _WIN32`). It reads only the flags, never the code. Applied in the three places
+that read the code, so they agree:
+- **Phase 1**: on `_CLANG_EXTRA` (a target in `clang.clangArgs`), and in `clang_args_for` /
+  `_fingerprint_args` via `_win32_after(target)` for a target that comes only from the build's
+  flags; so the fingerprint moves with it and a narrowed parse cannot keep ASTs parsed without it.
+- **The flowchart view** (`views/flowcharts.py`): after the layer's target args are put before
+  `clang.clangArgs`.
+- **The unit header's include walk** (`model_deriver._defined_macros_from_config`).
+
+It works both ways: code under `#ifndef _WIN32`, or the `#else` of an emulator guard (the
+hardware path), is cut instead. A project that wants the hardware build puts `-U_WIN32` in its
+`clang.clangArgs`. The shipped defaults also list `-D_WIN32` beside the target. Tests:
+`tests/unit/test_normalize_clang_args.py`, `test_toolchain.py` (`TestWin32ForAnArmTarget`).
 
 **What a missing compiler header costs** (measured 2026-11-26, Phase 1's own passes, KeepGoing on).
 `#include <arm_compat.h>` not found: one error, and every call that names something from the

@@ -1006,6 +1006,55 @@ def default_clang_macro_defs() -> list:
     return args
 
 
+# An Arm bare-metal target (`--target=arm-none-eabi`, armclang's `arm-arm-none-eabi`) leaves
+# `_WIN32` undefined, so code under `#ifdef _WIN32`, or under a guard built on it (an emulator
+# build's `#if (TARGET_EMULATOR)`), is cut before libclang sees it and its boxes are missing from
+# the flowcharts (review SWE3-012). Every parse adds `-D_WIN32` for such a target, unless the
+# args already define or undefine it: Phase 1 (parser.py), the flowchart engine
+# (views/flowcharts.py) and the include walk of the unit header (model_deriver.py).
+
+_WIN32_MACRO = "_WIN32"
+
+
+def _last_target(args: List[str]) -> Optional[str]:
+    """The target `args` name, the last one when several (clang honours the last): the joined
+    `--target=X` or the separate `--target X` / `-target X`."""
+    target = None
+    for i, arg in enumerate(args):
+        if arg.startswith("--target="):
+            target = arg[len("--target="):]
+        elif arg in ("--target", "-target") and i + 1 < len(args):
+            target = args[i + 1]
+    return target
+
+
+def _is_arm_baremetal_target(args: List[str]) -> bool:
+    """True when the target of `args` is an Arm bare-metal one, in either spelling:
+    `arm-none-eabi` (GCC) or `arm-arm-none-eabi` (armclang, the form compile_commands carry)."""
+    return "arm-none-eabi" in (_last_target(args) or "")
+
+
+def _sets_macro(args: List[str], name: str) -> bool:
+    """True when `args` define or undefine `name`: `-Dname`, `-Dname=v`, `-Uname`, or the
+    separate `-D name` / `-U name`."""
+    for i, arg in enumerate(args):
+        if arg in ("-D", "-U") and i + 1 < len(args):
+            arg = arg + args[i + 1]
+        if arg[:2] in ("-D", "-U") and arg[2:].split("=", 1)[0] == name:
+            return True
+    return False
+
+
+def normalize_clang_args(args: Optional[List[Any]]) -> List[str]:
+    """`args` as a new list, with `-D_WIN32` added at the end when the target is an Arm
+    bare-metal one and nothing in `args` sets `_WIN32` already (an explicit `-D_WIN32` or
+    `-U_WIN32` is kept as it is). Any other target, or none, is left alone."""
+    out = [str(a) for a in (args or [])]
+    if _is_arm_baremetal_target(out) and not _sets_macro(out, _WIN32_MACRO):
+        out.append(f"-D{_WIN32_MACRO}")
+    return out
+
+
 def _resolve_layer_paths(layers_cfg: Dict[str, Any]) -> Dict[str, Any]:
     """Flatten layers into {groupId: {componentId: resolvedPaths}}, layer path prefixed.
 

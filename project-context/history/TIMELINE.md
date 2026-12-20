@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-20 | An Arm bare-metal target parses with `_WIN32`, so an emulator branch is drawn (review SWE3-012) | [17](17-2026-11-26b.md) |
 | 2026-12-10b | A static member of a class declared outside the component map is listed by its definition (BACKLOG S3-27) | [17](17-2026-11-26b.md) |
 | 2026-12-10 | A `{` in each branch of an `#if` no longer holds a unit header declaration open (BACKLOG S3-33) | [17](17-2026-11-26b.md) |
 | 2026-12-08c | A write inside a macro, and a whole-object `=`, are writes (BACKLOG S3-21) | [17](17-2026-11-26b.md) |

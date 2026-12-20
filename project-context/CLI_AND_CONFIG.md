@@ -285,7 +285,7 @@ Copy `config.local.json.example` → `config.local.json` and fill in `db`, `llmS
     "componentStaticDiagram": true   // was "moduleStaticDiagram" in older versions
   },
   "clang": {
-    "clangArgs":                   ["--target=arm-none-eabi"],
+    "clangArgs":                   ["--target=arm-none-eabi", "-D_WIN32"],   // -D_WIN32: 2026-12-20
     "includePathsFromProjectWalk": false
   },
   "llm": {

@@ -51,7 +51,11 @@
     // adopted, since the target changes builtin macros such as __ARM_ARCH.
     // The PUBLIC/PRIVATE/PROTECTED/__OVLYINIT shims are NOT listed here - they
     // are injected unconditionally by core.config.default_clang_macro_defs().
-    "clangArgs": ["--target=arm-none-eabi"],
+    // -D_WIN32: an Arm bare-metal target leaves _WIN32 undefined, which cuts the
+    // code under #ifdef _WIN32 (an emulator build's branches) out of the
+    // flowcharts (review SWE3-012). Every parse adds it for such a target anyway
+    // (core.config.normalize_clang_args); -U_WIN32 here turns that off.
+    "clangArgs": ["--target=arm-none-eabi", "-D_WIN32"],
     // Header folders and macros by hand, e.g. an Arm Compiler 6's -- simpler:
     // armCompiler.path + armCompiler.defines in config.local.json, which work
     // for a copy that cannot run too. This list replaces the one above, so keep
