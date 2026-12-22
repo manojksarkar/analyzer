@@ -1,0 +1,22 @@
+// Settings for the sample project in samples/SampleCppProject. Folders are relative to the layer's path,
+// which is relative to the source root.
+{
+  // An Arm bare-metal target, as the code is built for; the same on every machine, so results match.
+  // The code marks declarations PUBLIC / PRIVATE; they say nothing to the analyzer and expand to nothing.
+  "clang": {
+    "args": ["--target=arm-none-eabi", "-DPUBLIC=", "-DPRIVATE=", "-DPROTECTED=", "-D__OVLYINIT=", "-DVOID=void"]
+  },
+  "layers": {
+    "Layer1": {
+      "path": "Layer1",
+      "groups": {
+        "My Sample": {"Sample Core": "Sample/Core", "Lib": "Sample/Lib", "Util": "Sample/Util"},
+        "Full": {"Iface": ["Direction", "Types", "Flow"], "Cross": ["Hub", "Poly"]},
+        "Support": {"Math": "Math", "App": "App", "Outer": "Outer/Inner"},
+        "Access": {"Access": "Access"},
+        "Signal": {"Signal": "Signal"},
+        "Diag": {"Diag": "Diag"}
+      }
+    }
+  }
+}
