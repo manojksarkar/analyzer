@@ -1,0 +1,27 @@
+From 49ed0fea141c492902205fa8d46f02d7fd6e97f5 Mon Sep 17 00:00:00 2001
+From: Manoj Kumar Sarkar <manojksarkar.dev@gmail.com>
+Date: Tue, 22 Dec 2026 08:02:12 +0530
+Subject: [PATCH] docs: npm install without puppeteer's Chrome download on a
+ closed network
+
+---
+ README.md | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/README.md b/README.md
+index f06a53cf..b832306d 100644
+--- a/README.md
++++ b/README.md
+@@ -22,8 +22,10 @@ and the boxes show their code.
+ 
+ Nothing is built or installed from this folder: the analyzer runs from it. It needs Python 3.12 or newer
+ with the packages in [`requirements.txt`](requirements.txt), and Node.js with two npm packages, the same ones
+-the ASPICE analyzer uses. A machine that runs that analyzer has them already: copy its `node_modules`
+-folder here instead of `npm install`.
++the ASPICE analyzer uses. On a machine with Chrome installed and no open internet, run `npm install` with
++`PUPPETEER_SKIP_DOWNLOAD=1` (PowerShell: `$env:PUPPETEER_SKIP_DOWNLOAD="1"; npm install`): puppeteer then
++uses that Chrome instead of downloading its own. If npm cannot reach its registry either, copy the
++`node_modules` folder of a machine that runs the ASPICE analyzer.
+ 
+ ```
+ python -m pip install -r requirements.txt
