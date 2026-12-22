@@ -1,4 +1,4 @@
-# 01 Flowchart renderer errors
+# 01 Flowchart renderer: errors, and a note for a closed network
 
 Read `AGENTS.md` first.
 
@@ -22,6 +22,13 @@ sign that the rest is missing.
     `Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@viz-js/viz' ...`), else its last line.
 - `analyzer/flowchart/dot.py`: a box that shows code because it has no label ends in `…` when the code
   was cut. The limit stays 60 characters.
+- The golden flowcharts change with it: run `python tools/update_golden.py`, then check with `git diff`
+  that only boxes that were cut changed (37 charts of the sample), each now ending in `…`.
+- `README.md`, Quick start: where it says to copy a `node_modules` folder instead of `npm install`, say
+  instead: on a machine with Chrome installed and no open internet, run `npm install` with
+  `PUPPETEER_SKIP_DOWNLOAD=1` (PowerShell: `$env:PUPPETEER_SKIP_DOWNLOAD="1"; npm install`), so puppeteer
+  uses that Chrome instead of downloading its own; if npm cannot reach its registry either, copy a
+  `node_modules` folder from a machine that has one.
 
 ## Tests
 
@@ -39,5 +46,9 @@ sign that the rest is missing.
 
 ## Commit
 
-`fix(export): the renderer's real error, and no retry per chart after it failed`, then
-`fix(flowchart): a box cut to its first 60 characters ends in …`
+Three commits:
+
+1. `fix(export): the renderer's real error, and no retry per chart after it failed`
+2. `fix(flowchart): a box cut to its first 60 characters ends in …`, with the body
+   `The golden flowcharts move: the boxes that were cut now end in ….`
+3. `docs: npm install without puppeteer's Chrome download on a closed network`
