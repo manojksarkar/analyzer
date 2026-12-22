@@ -26,7 +26,8 @@ way whenever something looks wrong.
 - **The team:** the impact numbers in `docs/IMPACT.md`: documents made, review rounds, findings closed.
 - **You:**
   - the demo video, 3 minutes at most;
-  - push the AIthon folder to the AIthon GitHub repository;
+  - push the AIthon folder to the AIthon GitHub repository (it has no origin until then): in the AIthon
+    folder, `git remote add origin <AIthon repository URL>`, then `git push -u origin main`;
   - tell the organisers: outside help was used (prompts, direction), the project already existed, and
     the engine was built outside on 21 and 22 December.
 
