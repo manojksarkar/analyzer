@@ -20,14 +20,15 @@ git worktree add --detach ..\aithon-src origin/aithon/build
 
 ## Each stage
 
-1. In the analyzer folder: `git fetch origin`, `git pull`.
-2. Move the source folder to the stage's commit (the id comes with the stage):
-   `git -C ..\aithon-src checkout --detach <commit id>`
-3. Copy it in: `python copy_stage.py ..\aithon-src ..\aithon`.
-   It prints what it created and changed, and lists any file only the target has. When that list is
-   files the stage removed, run it again with `--delete`.
-4. In the `aithon` folder: `git status`, look at the change, then `git add -A` and
-   `git commit -m "<the stage's message>"`.
+A new stage is pushed only after you have reviewed the one before, so the latest code is always one stage.
+
+1. In the analyzer folder: `git fetch origin`, then bring the source folder to the latest code:
+   `git -C ..\aithon-src checkout --detach origin/aithon/build`
+2. Copy it in: `python copy_stage.py ..\aithon-src ..\aithon`.
+   It prints the stage's message (`source at:`), what it created and changed, and any file only the
+   target has. When that list is files the stage removed, run it again with `--delete`.
+3. In the `aithon` folder: `git status`, look at the change, then `git add -A` and
+   `git commit -m "<the message it printed>"`.
 
 The script never copies `.git`, itself, virtual environments, installed packages, caches, run output or
 `.env`, and never deletes them from the target.
