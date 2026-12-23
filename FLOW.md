@@ -12,20 +12,11 @@
 A new stage is pushed only after you have reviewed the one before, so the latest code is always one stage.
 
 1. In the analyzer folder (on this branch): `git fetch origin`, `git pull`.
-2. Still there, copy the latest code in:
+2. Still there, copy the latest code in: `python copy_stage.py ..\aithon`. It prints the commit message.
+3. In the `aithon` folder: `git add -A`, `git commit -m "<the message it printed>"`.
 
-   ```
-   python copy_stage.py origin/aithon/build ..\aithon
-   ```
-
-   It prints the stage's message (`source at:`), what it created and changed, and any file only the
-   target has. When that list is files the stage removed, run it again with `--delete`.
-3. In the `aithon` folder: `git status`, look at the change, then `git add -A` and
-   `git commit -m "<the message it printed>"`.
-
-The script reads the branch straight from git, so no other folder is needed. It never copies `.git`,
-itself, virtual environments, installed packages, caches, run output or `.env`, and never deletes them
-from the target.
+The script writes every file of `origin/aithon/build` into the folder, over what is there, and touches
+nothing else (`.git`, `.env`, `.venv` stay). When a stage removes a file, the stage says so.
 
 ## At the end, by 2027-01-04
 
