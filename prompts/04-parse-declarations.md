@@ -70,7 +70,12 @@ The qualified name joins the enclosing namespaces and classes with `::` (anonymo
   `{params: [[name, type], ...], return_type, returns_value, lines: [file, start, end], class_name}`;
   `globals`: key to `{type, line: [file, line]}`; `diagnostics`: `[[file, line, message], ...]`. No path
   outside the source root appears in it. A `ParseError` prints `error: ...` and exits 1. A `--source` that
-is not a folder prints `error: no source folder at <path>` and exits 2.
+  is not a folder prints `error: no source folder at <path>` and exits 2.
+- `AGENTS.md`: under `## Commands`, add
+  `python -m analyzer model --source samples/SampleCppProject --config samples/sample.config.json --out out/model.json`
+  with a comment `# the parsed model as JSON`; under `## Layout`, add `analyzer/model.py` (the model's
+  data), `analyzer/parse/` (reading the C++ code with libclang) and `tests/e2e/` (tests on the sample
+  project).
 
 ## Reference
 
@@ -118,3 +123,15 @@ does not exist exits 2 with its message.
 ## Commit
 
 `feat(parse): components, units, functions and globals with libclang`
+
+## Report
+
+End with these five lines and nothing more (a check not installed here is `missing`):
+
+```
+TASK 04: done | not done
+TESTS: <passed> passed, <failed> failed, <skipped> skipped
+CHECKS: ruff ok|fail|missing, mypy ok|fail|missing
+PROBLEM: <the first error, one line, or none>
+FILES: <how many created>, <how many changed>
+```

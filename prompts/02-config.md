@@ -81,6 +81,9 @@ Package `analyzer/config/`:
 (`ANALYZER_LLM_API_KEY=` empty), the provider choices listed, `ANALYZER_NODE_PATH=node`. It must load with
 `read_env_file` and `server_from_env`.
 
+`AGENTS.md`, `## Layout`: add `analyzer/config/` (the settings: environment, JSONC, defaults) and
+`.env.example` (every server setting, with no value).
+
 ## Reference
 
 In the analyzer folder, `engine/core/config.py` strips JSONC comments and trailing commas
@@ -113,3 +116,15 @@ out differently; build them as above.
 ## Commit
 
 `feat(config): server settings from the environment, document settings from JSONC`
+
+## Report
+
+End with these five lines and nothing more (a check not installed here is `missing`):
+
+```
+TASK 02: done | not done
+TESTS: <passed> passed, <failed> failed, <skipped> skipped
+CHECKS: ruff ok|fail|missing, mypy ok|fail|missing
+PROBLEM: <the first error, one line, or none>
+FILES: <how many created>, <how many changed>
+```

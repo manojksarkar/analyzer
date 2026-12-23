@@ -12,6 +12,16 @@ on this machine. Skip a step whose part is not built yet, and say which were ski
 6. When `web-app/` exists: in it, `npm run lint`, `npm test`, `npm run build` each pass; then
    `python -m analyzer serve --env-file .env` starts, and the web app at `http://127.0.0.1:8000` lets the
    admin from `.env` sign in.
+7. Every command under `## Commands` in `AGENTS.md` runs, and every path under `## Layout` exists.
 
-Then print the report from `AGENTS.md`, with `TASK check`. `PROBLEM` is the first step that failed and its
-first error line, or the steps skipped.
+## Report
+
+End with these five lines and nothing more:
+
+```
+TASK check: done | not done
+TESTS: <passed> passed, <failed> failed, <skipped> skipped
+CHECKS: ruff ok|fail|missing, mypy ok|fail|missing, web lint ok|fail|not built
+PROBLEM: <the first step that failed and its first error line, or the steps skipped, or none>
+FILES: 0, 0
+```

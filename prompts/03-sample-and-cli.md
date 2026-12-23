@@ -28,6 +28,10 @@ The test project every later task is checked on, and the first command of the to
   - Keep `main` short: parse the arguments, call one handler per command, map errors to exit codes. A
     helper `environment(env_file) -> dict[str, str]` gives the process environment with the env file on
     top; later tasks reuse it.
+- `AGENTS.md`: under `## Commands`, add
+  `python -m analyzer config --config samples/sample.config.json   # the settings, no secret shown`;
+  under `## Layout`, add `samples/` (the sample C++ project and its config: the only C++ code this
+  repository holds).
 
 ## Tests
 
@@ -51,3 +55,15 @@ The test project every later task is checked on, and the first command of the to
 
 Two commits: `test: sample C++ project and its config`, then
 `feat(cli): the config command, env file and exit codes`.
+
+## Report
+
+End with these five lines and nothing more (a check not installed here is `missing`):
+
+```
+TASK 03: done | not done
+TESTS: <passed> passed, <failed> failed, <skipped> skipped
+CHECKS: ruff ok|fail|missing, mypy ok|fail|missing
+PROBLEM: <the first error, one line, or none>
+FILES: <how many created>, <how many changed>
+```

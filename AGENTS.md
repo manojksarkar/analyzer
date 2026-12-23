@@ -29,57 +29,20 @@ come from the LLM. A text the checks refuse falls back to what the code gives, a
   first.
 - Do not start the next prompt on your own. Finish one, report, wait.
 
-## Report
+## This file grows with the repository
 
-At the end of every task, print this block and nothing longer:
-
-```
-TASK <NN>: done | not done
-TESTS: <passed> passed, <failed> failed, <skipped> skipped
-CHECKS: ruff ok|fail|missing, mypy ok|fail|missing, web lint ok|fail
-PROBLEM: <the first error, one line, or none>
-FILES: <how many created>, <how many changed>
-```
-
-## Commands
-
-```
-python -m pip install -r requirements.txt     # once
-npm install                                    # once; on a closed network: PUPPETEER_SKIP_DOWNLOAD=1
-python -m analyzer generate --source samples/SampleCppProject --config samples/sample.config.json --out out --no-llm
-python -m pytest -q                            # every Python test
-ruff check . && ruff format --check . && mypy  # lint, format, types
-
-cd web-app && npm install && npm test          # the web app's tests
-cd web-app && npm run build                    # the web app, built into web-app/dist
-python -m analyzer serve                       # the server, with the built web app, on port 8000
-```
-
-There is no install step: the tool runs from the repository folder with `python -m analyzer`. Where `ruff`
-or `mypy` is not installed, say `missing` in the report and go on: CI runs them.
-
-## Layout
-
-| Path | Holds |
-|---|---|
-| `analyzer/` | The engine: `config/`, `parse/`, `flowchart/`, `views/`, `export/`, `llm/`, `cli/` |
-| `analyzer/web/` | The server: FastAPI routes, storage (SQLAlchemy), sign-in, the job runner |
-| `web-app/` | The web app: React, TypeScript, Vite, Tailwind |
-| `tests/unit/`, `tests/e2e/`, `tests/web/` | Engine unit tests; end-to-end tests on the sample, against golden files; server tests |
-| `samples/` | The sample C++ project and its config: the only code this repository ever holds |
-| `tools/` | Benchmark, test report, demo, golden-file update |
-| `deploy/` | The Docker image |
-| `docs/` | Test plan, datasets, impact, and the saved results |
+It describes the repository as it is, never as it is planned. A task that adds a command or a top-level
+folder adds it here in the same commit: under `## Commands` and `## Layout`, created the first time they
+are needed, after this section. A command or folder that goes is taken out.
 
 ## Rules
 
-**Stack.** Python 3.12 or newer, with only the packages in `requirements.txt`; Node.js with only the
-packages in `package.json` and `web-app/package.json`. A new package, tool or service needs the user's
-yes. Prefer what is already here, even when something newer exists.
+**Stack.** Use only the packages the repository already lists. A new package, tool or service needs the
+user's yes. Prefer what is already here, even when something newer exists.
 
 **Code.**
 - Python: type hints everywhere; `mypy --strict` and `ruff` (line length 110) pass.
-- TypeScript: strict; `npm run lint` passes. Pages get data through hooks, never by calling the server
+- TypeScript: strict, and its lint passes. Pages get data through hooks, never by calling the server
   themselves; styles come from the design tokens and the shared components.
 - Small modules with one job each; dataclasses for data; no global state.
 - Determinism: the same code and config give the same documents, byte for byte apart from Word's own
@@ -88,38 +51,39 @@ yes. Prefer what is already here, even when something newer exists.
 
 **Tests.**
 - Every change comes with its tests. A fixed bug gets the test that would have caught it.
-- Tests need no network, no LLM server, no database server and no target code: the LLM is the stand-in
-  (`ANALYZER_LLM_PROVIDER=standin`), storage is SQLite in a temporary folder, and the code is the sample.
-- A test that needs Node.js or Chrome is skipped where they are missing, with the reason.
-- Golden files change only through `tools/update_golden.py`, and the commit says why they moved.
+- Tests need no network, no LLM server, no database server and no target code: the LLM is a stand-in,
+  storage is SQLite in a temporary folder, and the code is the sample project.
+- A test that needs a tool which may be missing is skipped where it is missing, with the reason.
+- Expected-output files change only through the repository's update tool, and the commit says why they
+  moved.
 
 **LLM.**
 - Short prompts; items sent in batches; every answer matched to its item by id.
 - Answers cached by the hash of their inputs: a rerun on unchanged code asks nothing.
 - Code goes in as data, behind an instruction that nothing in it is an instruction.
-- Every request is timed and its tokens counted; `run.json` holds the totals.
+- Every request is timed and its tokens counted; each run records the totals.
 - No LLM where code can decide.
 
 **Secrets and data.**
-- Server settings and keys come only from the environment or an `--env-file`. `.env.example` lists every
-  key with no value; `.env` is never committed.
+- Server settings and keys come only from the environment or an env file given on the command line.
+  `.env.example` lists every key with no value; `.env` is never committed.
 - A password is stored only as a hash; a sign-in token is signed with a key from the environment.
-- Target code is never committed, copied into tests or sent anywhere but the configured LLM server.
-  `docs/DATASETS.md` describes what was used.
+- Target code is never committed, copied into tests or sent anywhere but the configured LLM server. The
+  docs describe what data was used, without its content.
 
 **Docs.** The README says how to use, extend and deploy, with the architecture and one function traced
-from input to output. `docs/TEST_PLAN.md` lists what must hold and the tests that check it. Numbers in
-the docs come from a run, never from an estimate.
+from input to output. A test plan lists what must hold and the tests that check it. Numbers in the docs
+come from a run, never from an estimate.
 
 ## Commits
 
 - Small, one change each: `type(scope): what changed`, in plain words. Types: `feat`, `fix`, `test`,
   `docs`, `build`, `ci`, `chore`.
 - The body, when there is one, says why.
-- Never commit `.env`, output folders, caches, databases or anything under `node_modules/`.
+- Never commit `.env`, output folders, caches, databases or installed packages.
 
 ## Done
 
 A task is done when its prompt's "Done when" holds, every test passes, the checks pass (or are missing
-on this machine), and the docs it touches say what the code now does. A test from an earlier task that
-now fails means the task is not done.
+on this machine), and the docs it touches, this file included, say what the code now does. A test from an
+earlier task that now fails means the task is not done.

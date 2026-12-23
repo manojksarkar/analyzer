@@ -37,6 +37,18 @@ check and tests, and a CI workflow that runs them on every push.
 - `.github/workflows/ci.yml`: on push and pull request; `ubuntu-latest`; Python 3.12 with pip cache;
   install `pip install -r requirements.txt ruff mypy`; then four steps: `ruff check .`,
   `ruff format --check .`, `mypy`, `pytest -q`.
+- `AGENTS.md`: add the two sections it asks for.
+  - `## Commands`, a code block:
+    ```
+    python -m pip install -r requirements.txt     # once
+    python -m analyzer --version
+    python -m pytest -q                            # every test
+    ruff check . && ruff format --check . && mypy  # lint, format, types
+    ```
+    and below it: there is no install step, the tool runs from the repository folder with
+    `python -m analyzer`; where `ruff` or `mypy` is not installed, CI runs them.
+  - `## Layout`, a table `Path | Holds`: `analyzer/` the tool's code, `analyzer/cli/` the command line,
+    `tests/unit/` unit tests, `.github/workflows/` CI.
 
 ## Tests
 
@@ -52,3 +64,15 @@ check and tests, and a CI workflow that runs them on every push.
 ## Commit
 
 `chore: project skeleton with lint, type check, tests and CI`
+
+## Report
+
+End with these five lines and nothing more (a check not installed here is `missing`):
+
+```
+TASK 01: done | not done
+TESTS: <passed> passed, <failed> failed, <skipped> skipped
+CHECKS: ruff ok|fail|missing, mypy ok|fail|missing
+PROBLEM: <the first error, one line, or none>
+FILES: <how many created>, <how many changed>
+```
