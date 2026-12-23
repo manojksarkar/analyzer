@@ -8,8 +8,8 @@ Status: **next** (give this one now) · given · done · failed (a fix prompt fo
 
 | # | Task | File | Status |
 |---|---|---|---|
-| 00 | Setup: `git init`, copy `AGENTS.md` in, commit | [00-setup.md](00-setup.md) | **next** |
-| 01 | Project skeleton: `python -m analyzer`, lint, types, tests, CI | [01-skeleton.md](01-skeleton.md) | after 00 |
+| 00 | Setup: `git init`, copy `AGENTS.md` in, commit | [00-setup.md](00-setup.md) | done |
+| 01 | Project skeleton: `python -m analyzer`, lint, types, tests, CI | [01-skeleton.md](01-skeleton.md) | **next** |
 | 02 | Settings: environment and JSONC | [02-config.md](02-config.md) | after 01 |
 | 03 | Sample project and the `config` command | [03-sample-and-cli.md](03-sample-and-cli.md) | after 02 |
 | 04 | Parse: components, units, functions, globals | [04-parse-declarations.md](04-parse-declarations.md) | after 03 |
