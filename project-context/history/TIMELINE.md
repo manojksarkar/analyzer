@@ -10,6 +10,7 @@
 
 | Date | Change | File |
 |---|---|---|
+| 2026-12-23 | SWE4_WIKI in the SWE3_WIKI form: 22 rules with IDs | [17](17-2026-11-26b.md) |
 | 2026-12-20 | An Arm bare-metal target parses with `_WIN32`, so an emulator branch is drawn (review SWE3-012) | [17](17-2026-11-26b.md) |
 | 2026-12-10b | A static member of a class declared outside the component map is listed by its definition (BACKLOG S3-27) | [17](17-2026-11-26b.md) |
 | 2026-12-10 | A `{` in each branch of an `#if` no longer holds a unit header declaration open (BACKLOG S3-33) | [17](17-2026-11-26b.md) |
@@ -18,6 +19,7 @@
 | 2026-12-08 | A call that writes is a write (BACKLOG S3-22) | [17](17-2026-11-26b.md) |
 | 2026-12-07 | A return written as a typedef of `void` (`VOID`) is no value (BACKLOG S3-23) | [17](17-2026-11-26b.md) |
 | 2026-12-03 | SWE.4: a pointer declared through a typedef is a pointer (BACKLOG S4-5) | [17](17-2026-11-26b.md) |
+| 2026-12-02b | The review docs at V6, and the closure work | [17](17-2026-11-26b.md) |
 | 2026-12-02 | UT export in develop | [17](17-2026-11-26b.md) |
 | 2026-12-01b | UT export brought onto develop with nothing else changing (branch `feat/ut-export-v2`, not merged) | [17](17-2026-11-26b.md) |
 | 2026-12-01 | SWE3_WIKI V2 committed; `feat/armclang-toolchain` in develop | [17](17-2026-11-26b.md) |

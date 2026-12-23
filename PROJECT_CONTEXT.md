@@ -97,7 +97,7 @@ newer entry and the code win.
 - **SWE3_WIKI rewritten** (2026-11-05i…k, `docs/swe3-rule-tables`, in develop 2026-11-06): 28 rules for three teams; details in
   [SWE3_RULE_DETAILS.md](project-context/SWE3_RULE_DETAILS.md); decisions BACKLOG S3-10, S3-14…19; with the extension fix (S3-13);
   review triage: four verdicts, Defect / Gap / Expected / Incorrect observation (2026-11-26) ([REVIEW_TRIAGE_SPEC](docs/spec/REVIEW_TRIAGE_SPEC.md)).
-- **Review SWE3_V4, V5**: [fix plan](docs/review/FIX_PLAN.md) -- of 31, 13 verified, 7 to verify (all in develop since 2026-12-01), 5 open, 6 nothing to do. The agreed rule text is SWE3_WIKI V2.
+- **Review SWE3_V4, V5, at V6** (2026-12-02; V6 is the review team's final review): [fix plan](docs/review/FIX_PLAN.md) -- of 32, 18 fixed (13 verified, 5 to verify), 6 partly fixed, 7 as per rule, 1 no rule yet; the final meetings' items in [RULE_DECISIONS](docs/review/RULE_DECISIONS.md). The agreed rule text is SWE3_WIKI V2. The SWE.4 review (30+ comments) is still to sort (BACKLOG S4-6). A `--full` run carries no corrections (RU-12).
 - **UT export** (2026-12-01b, `feat/ut-export-v2`, in develop 2026-12-02): UT test-case files, nothing in SWE.3/SWE.4 changes -- [UT_EXPORT.md](project-context/UT_EXPORT.md).
 - **The database-native pipeline (doc 10) has landed.** The model lives only in the database, keyed by
   version id; `model/*.json` is no longer a store, and a phase without `--version-id` refuses to run.
@@ -202,7 +202,7 @@ The big shifts since most of §1–§24 were written. Each names its dated entry
 |---|---|
 | get the whole picture | [ARCHITECTURE.md](project-context/ARCHITECTURE.md), then [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md); the [timeline](project-context/history/TIMELINE.md) for what changed since |
 | change parsing, the model or the LLM descriptions (Phases 1–2) | [PARSE_AND_DERIVE.md](project-context/PARSE_AND_DERIVE.md), [CORE_AND_LLM.md](project-context/CORE_AND_LLM.md), In/Out in [DIRECTION.md](project-context/DIRECTION.md); skill `engine-dev` |
-| change a view, a flowchart, a behaviour diagram, the UT export or a document (Phases 3–4) | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md), [UT_EXPORT.md](project-context/UT_EXPORT.md); skill `engine-dev`, `engine-flowchart` or `engine-behaviour`; the rules each document section follows: [SWE3_WIKI](docs/spec/SWE3_WIKI.md) (rule ids per section), [SWE4_WIKI](docs/spec/SWE4_WIKI.md) |
+| change a view, a flowchart, a behaviour diagram, the UT export or a document (Phases 3–4) | [VIEWS_AND_EXPORT.md](project-context/VIEWS_AND_EXPORT.md), [UT_EXPORT.md](project-context/UT_EXPORT.md); skill `engine-dev`, `engine-flowchart` or `engine-behaviour`; the rules each document section follows: [SWE3_WIKI](docs/spec/SWE3_WIKI.md) (rule ids per section), [SWE4_WIKI](docs/spec/SWE4_WIKI.md) (rule ids `SWE4-<section>-NN` since 2026-12-23) |
 | change a CLI flag or the config | [CLI_AND_CONFIG.md](project-context/CLI_AND_CONFIG.md), [docs/CLI_COMMANDS.md](docs/CLI_COMMANDS.md) |
 | work on incremental runs, baselines, reuse, the narrowed parse | [INCREMENTAL.md](project-context/INCREMENTAL.md); skill `engine-flowchart` |
 | work on the database or storage | [docs/design/DB_SCHEMA.md](docs/design/DB_SCHEMA.md), [PRODUCTION_REDESIGN.md](project-context/PRODUCTION_REDESIGN.md), [docs/production-redesign/](docs/production-redesign/) 07–10 |
