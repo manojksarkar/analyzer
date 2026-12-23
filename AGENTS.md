@@ -40,6 +40,8 @@ are needed, after this section. A command or folder that goes is taken out.
 ```
 python -m pip install -r requirements.txt     # once
 python -m analyzer --version
+python -m analyzer config --config samples/sample.config.json   # the settings, no secret shown
+python -m analyzer --env-file .env config --config samples/sample.config.json
 python -m pytest -q                            # every test
 ruff check . && ruff format --check . && mypy  # lint, format, types
 ```
@@ -56,6 +58,7 @@ There is no install step: the tool runs from the repository folder with `python 
 | `analyzer/config/` | The settings: server settings from the environment, document settings from JSONC over the shipped defaults |
 | `.env.example` | Every server setting, with no value |
 | `tests/unit/` | Unit tests |
+| `samples/` | The sample C++ project and its config: the only C++ code this repository holds |
 | `.github/workflows/` | CI: lint, format, type check and tests on every push |
 
 ## Rules
