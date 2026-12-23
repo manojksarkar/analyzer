@@ -2,32 +2,40 @@
 
 ## Where things are
 
-- **This branch, `aithon/transfer`:** `FLOW.md` (this file), `AGENTS.md`, `prompts/` (the tasks, and
-  their status in `prompts/README.md`), `samples/` (the test project; task 03 copies it in).
-- **Inside, a new, empty folder `aithon`:** the repository. Code mate writes all the code and makes every
-  commit. It has no origin until the end.
-- **Code mate reads:** `AGENTS.md` in the repository, the prompt from this folder, and the analyzer folder
-  where a prompt names a file there.
-- **Keep any older AIthon folder out of VS Code's workspace,** so Code mate never reads it.
+- **`aithon/build`:** the code, one stage at a time, each stage checked (tests, ruff, mypy) before it is
+  pushed. The stages follow the plan in `prompts/`.
+- **`aithon/transfer`, this branch:** `FLOW.md`, `copy_stage.py`, `prompts/`, `samples/`.
+- **Inside, the folder `aithon`:** the repository. You copy each stage into it and commit it there.
 
-## Each task
+## Once
 
-1. Here: `git fetch origin`, `git pull`. New prompts and statuses arrive.
-2. Open `prompts/README.md`: take the task marked **next**.
-3. Open the `aithon` folder in VS Code. Tell Code mate:
-   `Read AGENTS.md, then do <this folder>\prompts\<the task's file>`
-   (task 00: `Read <this folder>\prompts\00-setup.md and do it`).
-4. Code mate builds, tests, commits, and prints a 5-line report.
-5. Type the 5 lines back in the chat. The status is updated here, with the next prompt or a fix.
+In the analyzer folder (on this branch):
 
-Run `prompts/check.md` the same way whenever something looks wrong.
+```
+git fetch origin
+git worktree add --detach ..\aithon-src origin/aithon/build
+```
+
+`..\aithon-src` now holds the code of `aithon/build`. Keep it out of VS Code's workspace.
+
+## Each stage
+
+1. In the analyzer folder: `git fetch origin`, `git pull`.
+2. Move the source folder to the stage's commit (the id comes with the stage):
+   `git -C ..\aithon-src checkout --detach <commit id>`
+3. Copy it in: `python copy_stage.py ..\aithon-src ..\aithon`.
+   It prints what it created and changed, and lists any file only the target has. When that list is
+   files the stage removed, run it again with `--delete`.
+4. In the `aithon` folder: `git status`, look at the change, then `git add -A` and
+   `git commit -m "<the stage's message>"`.
+
+The script never copies `.git`, itself, virtual environments, installed packages, caches, run output or
+`.env`, and never deletes them from the target.
 
 ## At the end, by 2027-01-04
 
-- **Code mate:** the benchmark with the internal LLM: `python tools/benchmark.py --real --env-file .env`.
-- **The team:** the impact numbers in `docs/IMPACT.md`: documents made, review rounds, findings closed.
-- **You:**
-  - the demo video, 3 minutes at most;
-  - push the `aithon` folder to the AIthon GitHub repository: in it, `git remote add origin <URL>`, then
-    `git push -u origin main`;
-  - tell the organisers: outside help was used (prompts, direction), and the project already existed.
+- The benchmark with the internal LLM: `python tools/benchmark.py --real --env-file .env`.
+- The impact numbers from the team.
+- The demo video, 3 minutes at most.
+- Push the `aithon` folder to the AIthon GitHub repository: `git remote add origin <URL>`, then
+  `git push -u origin main`.
