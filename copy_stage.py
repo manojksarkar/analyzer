@@ -1,18 +1,24 @@
-"""Copy one stage's files from a source folder into the repository folder.
+"""Copy the latest stage's files into the repository folder.
 
-    python copy_stage.py SOURCE TARGET            # copy, and list what TARGET has that SOURCE has not
-    python copy_stage.py SOURCE TARGET --delete   # the same, and delete those files from TARGET
+Run it in the analyzer folder, after `git fetch origin`:
 
-Every file and folder is copied except `.git`, this script, and what is never committed: virtual
-environments, installed packages, caches, run output and secrets (`.env`). Nothing is committed: review
-the change with `git status` in TARGET, then commit it yourself.
+    python copy_stage.py origin/aithon/build ..\\aithon            # copy; list what only the target has
+    python copy_stage.py origin/aithon/build ..\\aithon --delete   # the same, and delete those files
+
+SOURCE is a branch of this git repository, or a folder. Every file and folder is copied except `.git`,
+this script, and what is never committed: virtual environments, installed packages, caches, run output
+and secrets (`.env`). Nothing is committed: review the change with `git status` in the target, then
+commit it yourself.
 """
 
 import argparse
 import filecmp
+import io
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 SKIP_NAMES = {
@@ -62,38 +68,24 @@ def files_under(root: Path) -> set[Path]:
     return found
 
 
-def source_commit(source: Path) -> str | None:
-    """The commit the source folder is at, when it is a git checkout: `<id> <subject>`."""
+def git(*args: str) -> bytes | None:
     try:
-        result = subprocess.run(
-            ["git", "-C", str(source), "log", "-1", "--format=%h %s"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        result = subprocess.run(["git", "-c", "core.autocrlf=false", *args], capture_output=True, check=True)
     except (OSError, subprocess.CalledProcessError):
         return None
-    return result.stdout.strip() or None
+    return result.stdout
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Copy one stage's files into the repository folder.")
-    parser.add_argument("source", type=Path, help="the folder with the stage's files")
-    parser.add_argument("target", type=Path, help="the repository folder")
-    parser.add_argument("--delete", action="store_true", help="delete files the source no longer has")
-    args = parser.parse_args()
-    source, target = args.source.resolve(), args.target.resolve()
+def export_branch(ref: str, into: Path) -> None:
+    """The files of `ref` in this repository, written into `into`."""
+    data = git("archive", "--format=tar", ref)
+    if data is None:
+        raise RuntimeError(f"cannot read {ref}: run `git fetch origin` in the analyzer folder first")
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        archive.extractall(into, filter="data")
 
-    if not source.is_dir():
-        print(f"error: no source folder at {source}", file=sys.stderr)
-        return 2
-    if not target.is_dir():
-        print(f"error: no target folder at {target}", file=sys.stderr)
-        return 2
-    if source == target or source in target.parents or target in source.parents:
-        print("error: the source and target folders must be apart", file=sys.stderr)
-        return 2
 
+def copy(source: Path, target: Path, delete: bool) -> None:
     wanted = files_under(source)
     present = files_under(target)
     created = sorted(wanted - present)
@@ -105,7 +97,7 @@ def main() -> int:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / relative, destination)
 
-    if args.delete:
+    if delete:
         for relative in extra:
             (target / relative).unlink()
         for folder in sorted({target / p.parent for p in extra}, key=lambda f: len(f.parts), reverse=True):
@@ -113,9 +105,6 @@ def main() -> int:
                 folder.rmdir()
                 folder = folder.parent
 
-    commit = source_commit(source)
-    if commit:
-        print(f"source at: {commit}")
     unchanged = len(wanted) - len(created) - len(changed)
     print(f"created: {len(created)}, changed: {len(changed)}, unchanged: {unchanged}")
     for relative in created:
@@ -123,10 +112,50 @@ def main() -> int:
     for relative in changed:
         print(f"  ~ {relative.as_posix()}")
     if extra:
-        verb = "deleted" if args.delete else "only in the target (run with --delete to remove)"
+        verb = "deleted" if delete else "only in the target (run with --delete to remove)"
         print(f"{verb}: {len(extra)}")
         for relative in extra:
             print(f"  - {relative.as_posix()}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Copy the latest stage's files into the repository folder.")
+    parser.add_argument("source", help="a branch of this repository (origin/aithon/build), or a folder")
+    parser.add_argument("target", type=Path, help="the repository folder")
+    parser.add_argument("--delete", action="store_true", help="delete files the source no longer has")
+    args = parser.parse_args()
+    target = args.target.resolve()
+    if not target.is_dir():
+        print(f"error: no target folder at {target}", file=sys.stderr)
+        return 2
+
+    folder = Path(args.source)
+    if folder.is_dir():
+        source = folder.resolve()
+        if source == target or source in target.parents or target in source.parents:
+            print("error: the source and target folders must be apart", file=sys.stderr)
+            return 2
+        subject = git("-C", str(source), "log", "-1", "--format=%h %s")
+        if subject:
+            print(f"source at: {subject.decode().strip()}")
+        copy(source, target, args.delete)
+        return 0
+
+    subject = git("log", "-1", "--format=%h %s", args.source)
+    if subject is None:
+        print(
+            f"error: {args.source} is neither a folder nor a branch here; run `git fetch origin`",
+            file=sys.stderr,
+        )
+        return 2
+    print(f"source at: {subject.decode().strip()}")
+    with tempfile.TemporaryDirectory() as temp:
+        try:
+            export_branch(args.source, Path(temp))
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        copy(Path(temp), target, args.delete)
     return 0
 
 
