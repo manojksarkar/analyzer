@@ -1,0 +1,22 @@
+Issue ID,Raised in,Rule ID,Issue,Verdict
+SWE4-001,V2,SWE4-ER-01,Class: private and protected member variables are not in Expected Results,Expected
+SWE4-002,V2,"SWE4-SP-01, SWE4-SP-03","A function no other unit calls, or an inline function of the same unit, gets no Test Steps",Defect
+SWE4-003,V2,,(no text in the review),Expected
+SWE4-004,V2,SWE4-TS-03,A macro is shown as a function call,Defect
+SWE4-005,V2,SWE4-ER-01,A returned value is shown only when the return statement holds it directly,
+SWE4-006,V2,SWE4-IN-02,Pointer parameters are not in Input: a non-const pointer is treated as an output,Expected
+SWE4-007,V2,SWE4-PRE-03,Class: private and protected members are not in Preconditions,Expected
+SWE4-008,V2,,The spec is generated from one build variant and the product is another,
+SWE4-009,V2,SWE4-TS-01,A shared block is written twice,
+SWE4-010,V2,,An inline function of another unit is not mocked,Gap
+SWE4-011,V2,,"A return shows an array or enum expression with indexes, not a value",Gap
+SWE4-012,V2,SWE4-TS-04,A mock call drops the other content of the same box,Defect
+SWE4-013,V2,SWE4-IN-03,Input does not list every value of an enum,Expected
+SWE4-014,V2,SWE4-IN-01,Input does not cover the values mock functions return,
+SWE4-015,V2,SWE4-TS-01,No Test Steps for the code inside a plain block,Defect
+SWE4-016,V2,SWE4-TS-04,Two statements in one box are joined and the wrong variable or mock is named,Defect
+SWE4-017,V2,SWE4-TS-01,"Steps are repeated where paths join (if/else, loop)",
+SWE4-018,V2,SWE4-TS-04,One mock for two variables: only the first variable is kept,Defect
+SWE4-019,V2,SWE4-TS-04,Only the part that calls a mock is kept; the other condition or statement is lost,Defect
+SWE4-020,V2,,(no text in the review),
+SWE4-021,V2,SWE4-TS-04,A mock call on the left of = is not recognised: the field and the value are dropped,Defect
