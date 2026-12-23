@@ -53,6 +53,8 @@ There is no install step: the tool runs from the repository folder with `python 
 |---|---|
 | `analyzer/` | The tool's code |
 | `analyzer/cli/` | The command line |
+| `analyzer/config/` | The settings: server settings from the environment, document settings from JSONC over the shipped defaults |
+| `.env.example` | Every server setting, with no value |
 | `tests/unit/` | Unit tests |
 | `.github/workflows/` | CI: lint, format, type check and tests on every push |
 

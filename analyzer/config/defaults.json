@@ -1,0 +1,25 @@
+// Document settings every project starts from. A project's config file wins key by key.
+{
+  // How the code is read. A project adds its include folders, macros and target to `args`.
+  "clang": {"std": "c++14", "args": []},
+  // The LLM writes only wording; `batch_size` items go in one request.
+  "llm": {"enabled": true, "batch_size": 8},
+  // A file whose name holds one of these, in any case, is not read.
+  "files": {"skip_names": ["emul"]},
+  // The standard text of the Word files; `{project}` is replaced by `project`. `terms`: abbreviation -> meaning.
+  "docx": {
+    "project": "the software",
+    "purpose": "This document gives the software detailed design of {project}: the units of each component, their interfaces, and the logic of their functions. It is written for the engineers who implement and verify them.",
+    "scope": "The following components of {project} are in the scope of this document:",
+    "terms": {}
+  },
+  // SWE.4: the fields every test spec shares, and the document's Purpose and Scope.
+  "swe4": {
+    "eval_equipment": "Emulator",
+    "test_platform": "VectorCAST",
+    "test_environment": "Emulator",
+    "priority": "Medium",
+    "purpose": "This document gives the software unit test specification of {project}: for each unit function, the preconditions, the inputs, the test steps and the expected results. It is derived from the software detailed design and the code.",
+    "scope": "The following components of {project} are in the scope of this document:"
+  }
+}
