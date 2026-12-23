@@ -42,6 +42,7 @@ python -m pip install -r requirements.txt     # once
 python -m analyzer --version
 python -m analyzer config --config samples/sample.config.json   # the settings, no secret shown
 python -m analyzer --env-file .env config --config samples/sample.config.json
+python -m analyzer model --source samples/SampleCppProject --config samples/sample.config.json --out out/model.json   # the parsed model as JSON
 python -m pytest -q                            # every test
 ruff check . && ruff format --check . && mypy  # lint, format, types
 ```
@@ -56,8 +57,11 @@ There is no install step: the tool runs from the repository folder with `python 
 | `analyzer/` | The tool's code |
 | `analyzer/cli/` | The command line |
 | `analyzer/config/` | The settings: server settings from the environment, document settings from JSONC over the shipped defaults |
+| `analyzer/model.py` | The model's data: units, functions, globals, the code's own errors, each under a stable key |
+| `analyzer/parse/` | Reading the C++ code with libclang into the model |
 | `.env.example` | Every server setting, with no value |
 | `tests/unit/` | Unit tests |
+| `tests/e2e/` | Tests on the sample project, parsed once per test session by `tests/sample_run.py` |
 | `samples/` | The sample C++ project and its config: the only C++ code this repository holds |
 | `.github/workflows/` | CI: lint, format, type check and tests on every push |
 
