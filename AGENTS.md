@@ -35,6 +35,27 @@ It describes the repository as it is, never as it is planned. A task that adds a
 folder adds it here in the same commit: under `## Commands` and `## Layout`, created the first time they
 are needed, after this section. A command or folder that goes is taken out.
 
+## Commands
+
+```
+python -m pip install -r requirements.txt     # once
+python -m analyzer --version
+python -m pytest -q                            # every test
+ruff check . && ruff format --check . && mypy  # lint, format, types
+```
+
+There is no install step: the tool runs from the repository folder with `python -m analyzer`. Where
+`ruff` or `mypy` is not installed, CI runs them.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `analyzer/` | The tool's code |
+| `analyzer/cli/` | The command line |
+| `tests/unit/` | Unit tests |
+| `.github/workflows/` | CI: lint, format, type check and tests on every push |
+
 ## Rules
 
 **Stack.** Use only the packages the repository already lists. A new package, tool or service needs the

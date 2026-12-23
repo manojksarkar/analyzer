@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and machine settings
+.env
+.env.*
+!.env.example
+
+# Run output
+out/
+cache/
+*.docx
+!samples/**/*.docx
+
+# Installed packages
+node_modules/

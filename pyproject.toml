@@ -1,0 +1,25 @@
+# Tool settings only: nothing is built or installed from this repository.
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["samples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PL"]
+ignore = ["PLR2004"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+packages = ["analyzer"]
+
+[[tool.mypy.overrides]]
+module = ["clang.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
