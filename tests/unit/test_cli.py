@@ -87,11 +87,18 @@ def test_model_writes_the_json(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert main(["model", "--source", str(source), "--config", str(config), "--out", str(out)]) == EXIT_OK
     data = json.loads(out.read_text(encoding="utf-8"))
     assert sorted(data) == ["diagnostics", "functions", "globals", "units"]
-    assert data["functions"]["L.Lib|Lib|add(int, int)"]["lines"] == ["L/Lib/Lib.cpp", 2, 2]
-    assert data["globals"]["L.Lib|Lib|g_x"] == {"type": "int", "line": ["L/Lib/Lib.cpp", 1]}
+    add = data["functions"]["L.Lib|Lib|add(int, int)"]
+    assert add["lines"] == ["L/Lib/Lib.cpp", 2, 2]
+    assert (add["interface_id"], add["printed_name"], add["direction"]) == ("PIF_L_G_LIB_01", "add", "Out")
+    assert data["globals"]["L.Lib|Lib|g_x"] == {
+        "interface_id": "PIF_L_G_LIB_02",
+        "published": False,
+        "type": "int",
+        "line": ["L/Lib/Lib.cpp", 1],
+    }
     assert b"\r" not in out.read_bytes()
     assert str(tmp_path) not in out.read_text(encoding="utf-8")
-    assert "parsed: 1 functions, 1 globals, 0 errors in the code" in capsys.readouterr().out
+    assert "parsed: 1 functions (0 published), 1 globals, 0 errors in the code" in capsys.readouterr().out
 
 
 def test_model_without_a_source_folder_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

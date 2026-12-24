@@ -5,7 +5,6 @@ Exit codes: 0 success, 1 the operation failed, 2 bad usage or a bad setting.
 """
 
 import argparse
-import json
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -13,8 +12,10 @@ from pathlib import Path
 
 from analyzer import __version__
 from analyzer.config import ConfigError, banner, load_config, read_env_file
-from analyzer.model import model_data
+from analyzer.derive import derive
 from analyzer.parse import ParseError, parse_project
+from analyzer.parse.layout import component_groups
+from analyzer.snapshot import snapshot, to_json
 
 EXIT_OK = 0
 EXIT_FAILED = 1  # the operation itself failed
@@ -53,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     show = commands.add_parser("config", help="print the settings a run would use (secrets hidden)")
     show.add_argument("--config", type=Path, required=True, help="the project's config file (JSONC)")
     show.set_defaults(handler=_config_command)
-    model = commands.add_parser("model", help="parse the code and write the model as JSON")
+    model = commands.add_parser("model", help="parse and derive, and write the model as JSON")
     model.add_argument("--source", type=Path, required=True, help="the root of the C++ code")
     model.add_argument("--config", type=Path, required=True, help="the project's config file (JSONC)")
     model.add_argument("--out", type=Path, required=True, help="the JSON file to write")
@@ -81,11 +82,12 @@ def _model_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     if not args.source.is_dir():
         raise UsageError(f"no source folder at {args.source}")
     model = parse_project(args.source, config.document, config.server.toolchain)
+    derived = derive(model, component_groups(config.document))
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(model_data(model), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-    args.out.write_text(text, encoding="utf-8", newline="\n")
+    args.out.write_text(to_json(snapshot(model, derived)), encoding="utf-8", newline="\n")
+    published = sum(info.published for info in derived.functions.values())
     print(
-        f"parsed: {len(model.functions)} functions, {len(model.globals)} globals, "
+        f"parsed: {len(model.functions)} functions ({published} published), {len(model.globals)} globals, "
         f"{len(model.diagnostics)} errors in the code -> {args.out}"
     )
     return EXIT_OK

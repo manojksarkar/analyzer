@@ -100,27 +100,3 @@ def function_key(component: str, unit: str, qualified_name: str, param_types: tu
 
 def global_key(component: str, unit: str, qualified_name: str) -> str:
     return f"{unit_key(component, unit)}{KEY_SEP}{qualified_name}"
-
-
-def model_data(model: Model) -> dict[str, object]:
-    """The model as plain data, for JSON: what each key holds, nothing that names a machine."""
-    return {
-        "units": {key: list(unit.files) for key, unit in model.units.items()},
-        "functions": {
-            key: {
-                "params": [[p.name, p.type] for p in fn.params],
-                "return_type": fn.return_type,
-                "returns_value": fn.returns_value,
-                "lines": [fn.file, fn.start_line, fn.end_line],
-                "class_name": fn.class_name,
-                "calls": list(fn.calls),
-                "reads_globals": list(fn.reads_globals),
-                "writes_globals": list(fn.writes_globals),
-                "writes_params": list(fn.writes_params),
-                "writes_members": fn.writes_members,
-            }
-            for key, fn in model.functions.items()
-        },
-        "globals": {key: {"type": g.type, "line": [g.file, g.line]} for key, g in model.globals.items()},
-        "diagnostics": [[d.file, d.line, d.message] for d in model.diagnostics],
-    }

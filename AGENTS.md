@@ -42,8 +42,9 @@ python -m pip install -r requirements.txt     # once
 python -m analyzer --version
 python -m analyzer config --config samples/sample.config.json   # the settings, no secret shown
 python -m analyzer --env-file .env config --config samples/sample.config.json
-python -m analyzer model --source samples/SampleCppProject --config samples/sample.config.json --out out/model.json   # the parsed model as JSON
+python -m analyzer model --source samples/SampleCppProject --config samples/sample.config.json --out out/model.json   # the model and what is derived from it, as JSON
 python -m pytest -q                            # every test
+python -m tools.update_golden                  # rewrite tests/golden/ from the code: only for an intended change
 ruff check . && ruff format --check . && mypy  # lint, format, types
 ```
 
@@ -59,9 +60,13 @@ There is no install step: the tool runs from the repository folder with `python 
 | `analyzer/config/` | The settings: server settings from the environment, document settings from JSONC over the shipped defaults |
 | `analyzer/model.py` | The model's data: units, functions with what each calls, reads and writes, globals, the code's own errors; each under a stable key |
 | `analyzer/parse/` | Reading the C++ code with libclang into the model: the declarations, then each body's calls, reads and writes |
+| `analyzer/derive.py` | What each function and global is in the document, decided by code: published or not, direction, interface id, printed name |
+| `analyzer/snapshot.py` | The model and what was derived from it as plain, sorted JSON data: what `model` writes and the golden test compares |
 | `.env.example` | Every server setting, with no value |
 | `tests/unit/` | Unit tests |
-| `tests/e2e/` | Tests on the sample project, parsed once per test session by `tests/sample_run.py` |
+| `tests/e2e/` | Tests on the sample project, parsed and derived once per test session by `tests/sample_run.py` |
+| `tests/golden/` | Expected-output files, written only by `tools/update_golden.py` |
+| `tools/` | Repository tools: `update_golden.py` |
 | `samples/` | The sample C++ project and its config: the only C++ code this repository holds |
 | `.github/workflows/` | CI: lint, format, type check and tests on every push |
 

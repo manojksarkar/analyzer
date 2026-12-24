@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from analyzer.config import load_document_config
-from analyzer.parse.layout import SourceLayout, build_layout
+from analyzer.parse.layout import SourceLayout, build_layout, component_groups
 
 CONFIG = """{
   "files": {"skip_names": ["emul"]},
@@ -30,3 +30,9 @@ def test_skipped_names_and_suffixes_in_any_case(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     assert [layout.relative(p) for p in layout.source_files()] == ["L/Outer/Inner/b.cpp", "L/Outer/a.cpp"]
     assert [layout.relative(p) for p in layout.header_files()] == ["L/Outer/Inner/b.H"]
+
+
+def test_each_component_knows_its_layer_and_group(tmp_path: Path) -> None:
+    config = tmp_path / "config.json"
+    config.write_text(CONFIG, encoding="utf-8")
+    assert component_groups(load_document_config(config)) == {"L.Outer": ("L", "G"), "L.Inner": ("L", "G")}

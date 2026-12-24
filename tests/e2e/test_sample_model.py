@@ -1,11 +1,9 @@
 """The sample project through the parse: units, functions, globals, what each body does, and the code's
 own errors."""
 
-import json
 from collections import Counter
 
-from analyzer.model import Model, model_data
-from tests.sample_run import parse_sample
+from analyzer.model import Model
 
 FUNCTIONS_PER_COMPONENT = {
     "Layer1.Access": 35,
@@ -91,11 +89,6 @@ def test_a_nested_folder_is_its_own_component(sample_model: Model) -> None:
 def test_only_the_deliberate_errors_are_reported(sample_model: Model) -> None:
     assert len(sample_model.diagnostics) == 10
     assert {d.file for d in sample_model.diagnostics} == DELIBERATE_ERRORS
-
-
-def test_two_runs_give_the_same_json(sample_model: Model) -> None:
-    first = json.dumps(model_data(sample_model), sort_keys=True)
-    assert json.dumps(model_data(parse_sample()), sort_keys=True) == first
 
 
 def test_calls_reach_other_units_and_components(sample_model: Model) -> None:

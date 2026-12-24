@@ -60,6 +60,16 @@ def _order(path: Path) -> str:
     return path.as_posix()
 
 
+def component_groups(document: DocumentConfig) -> dict[str, tuple[str, str]]:
+    """Component id -> (layer, group)."""
+    return {
+        component_id(layer_name, component_name): (layer_name, group_name)
+        for layer_name, layer in document.layers.items()
+        for group_name, components in layer.groups.items()
+        for component_name in components
+    }
+
+
 def build_layout(root: Path, document: DocumentConfig) -> SourceLayout:
     entries: list[tuple[str, str]] = []
     for layer_name, layer in sorted(document.layers.items()):
