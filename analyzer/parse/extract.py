@@ -1,6 +1,6 @@
 """Read, from one translation unit, every function definition and global definition that lies in a
 component. Everything is keyed by libclang's USR here; `build` turns USRs into model keys once every file
-has been read."""
+has been read. What a body does is read by `body.py`."""
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -8,27 +8,14 @@ from dataclasses import dataclass, field
 from clang.cindex import Cursor, CursorKind, TranslationUnit, TypeKind
 
 from analyzer.model import Param
-
-FUNCTION_KINDS = frozenset(
-    {
-        CursorKind.FUNCTION_DECL,
-        CursorKind.CXX_METHOD,
-        CursorKind.CONSTRUCTOR,
-        CursorKind.DESTRUCTOR,
-        CursorKind.FUNCTION_TEMPLATE,
-    }
-)
-CLASS_KINDS = frozenset(
-    {CursorKind.STRUCT_DECL, CursorKind.CLASS_DECL, CursorKind.UNION_DECL, CursorKind.CLASS_TEMPLATE}
-)
-SCOPE_KINDS = CLASS_KINDS | {CursorKind.NAMESPACE, CursorKind.LINKAGE_SPEC}
-GLOBAL_PARENT_KINDS = SCOPE_KINDS | {CursorKind.TRANSLATION_UNIT}
+from analyzer.parse.body import CallSite, Target, param_kind, read_body
+from analyzer.parse.kinds import CLASS_KINDS, FUNCTION_KINDS, SCOPE_KINDS, is_global_var
 
 Accept = Callable[[Cursor], str | None]
 """A cursor's root-relative file when it lies in a component, else None."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass
 class RawFunction:
     usr: str
     name: str
@@ -40,6 +27,11 @@ class RawFunction:
     end_line: int
     class_name: str | None
     returns_value: bool
+    calls: set[str] = field(default_factory=set)
+    reads: set[str] = field(default_factory=set)
+    writes: set[Target] = field(default_factory=set)
+    """Grows when `writes.py` adds what the function's calls write."""
+    call_sites: list[CallSite] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,12 +77,6 @@ def extract(tu: TranslationUnit, accept: Accept) -> Extracted:
     return out
 
 
-def is_global_var(cursor: Cursor) -> bool:
-    """A variable at namespace or file scope, or a static class member."""
-    parent = cursor.semantic_parent
-    return cursor.kind == CursorKind.VAR_DECL and parent is not None and parent.kind in GLOBAL_PARENT_KINDS
-
-
 def qualified_name(cursor: Cursor) -> str:
     """The enclosing namespaces and classes joined with `::`; anonymous ones are left out."""
     parts = [cursor.spelling]
@@ -113,7 +99,7 @@ def _function(cursor: Cursor, rel: str) -> RawFunction:
     parms = [p for p in cursor.get_children() if p.kind == CursorKind.PARM_DECL]
     parent = cursor.semantic_parent
     in_class = parent is not None and parent.kind in CLASS_KINDS
-    return RawFunction(
+    fn = RawFunction(
         usr=cursor.get_usr(),
         name=cursor.spelling,
         qualified_name=qualified_name(cursor),
@@ -125,3 +111,9 @@ def _function(cursor: Cursor, rel: str) -> RawFunction:
         class_name=qualified_name(parent) if in_class else None,
         returns_value=cursor.result_type.get_canonical().kind != TypeKind.VOID,
     )
+    body = next((c for c in cursor.get_children() if c.kind == CursorKind.COMPOUND_STMT), None)
+    if body is not None:
+        facts = read_body(body, {p.get_usr(): param_kind(p) for p in parms}, in_class)
+        fn.calls, fn.reads, fn.writes = facts.calls, facts.reads, facts.writes
+        fn.call_sites = facts.call_sites
+    return fn

@@ -57,8 +57,8 @@ There is no install step: the tool runs from the repository folder with `python 
 | `analyzer/` | The tool's code |
 | `analyzer/cli/` | The command line |
 | `analyzer/config/` | The settings: server settings from the environment, document settings from JSONC over the shipped defaults |
-| `analyzer/model.py` | The model's data: units, functions, globals, the code's own errors, each under a stable key |
-| `analyzer/parse/` | Reading the C++ code with libclang into the model |
+| `analyzer/model.py` | The model's data: units, functions with what each calls, reads and writes, globals, the code's own errors; each under a stable key |
+| `analyzer/parse/` | Reading the C++ code with libclang into the model: the declarations, then each body's calls, reads and writes |
 | `.env.example` | Every server setting, with no value |
 | `tests/unit/` | Unit tests |
 | `tests/e2e/` | Tests on the sample project, parsed once per test session by `tests/sample_run.py` |

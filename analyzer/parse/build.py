@@ -1,12 +1,15 @@
-"""Every translation unit's results into one model: USRs become keys, and a function seen in several
-translation units (a header's inline function) is kept once."""
+"""Every translation unit's results into one model: USRs become keys, a function seen in several
+translation units (a header's inline function) is kept once, and calls and accesses to anything outside
+the components are dropped."""
 
 from collections.abc import Iterable
 from pathlib import PurePosixPath
 
 from analyzer.model import Diagnostic, Function, Global, Model, Unit, function_key, global_key, unit_key
+from analyzer.parse.body import MEMBER
 from analyzer.parse.extract import Extracted, RawFunction, RawGlobal
 from analyzer.parse.layout import SourceLayout
+from analyzer.parse.writes import resolve_call_writes
 
 
 def build_model(layout: SourceLayout, parts: Iterable[Extracted], diagnostics: Iterable[Diagnostic]) -> Model:
@@ -17,17 +20,16 @@ def build_model(layout: SourceLayout, parts: Iterable[Extracted], diagnostics: I
             raw_functions.setdefault(usr, fn)
         for usr, g in sorted(part.globals.items()):
             raw_globals.setdefault(usr, g)
+    resolve_call_writes(raw_functions)
     notes = list(diagnostics)
-    functions: dict[str, Function] = {}
-    for _usr, fn in sorted(raw_functions.items()):
-        function = _function(layout, fn)
-        if function.key in functions:
-            notes.append(
-                Diagnostic(fn.file, fn.start_line, f"a second definition of {function.key} is ignored")
-            )
-            continue
-        functions[function.key] = function
-    globals_ = {g.key: g for g in (_global(layout, raw) for _usr, raw in sorted(raw_globals.items()))}
+    function_keys = _function_keys(layout, raw_functions, notes)
+    global_keys = {usr: _global_key(layout, g) for usr, g in raw_globals.items()}
+    functions = {
+        function_keys[usr]: _function(layout, fn, function_keys, global_keys)
+        for usr, fn in raw_functions.items()
+        if usr in function_keys
+    }
+    globals_ = {global_keys[usr]: _global(layout, g, global_keys[usr]) for usr, g in raw_globals.items()}
     return Model(
         functions=dict(sorted(functions.items())),
         globals=dict(sorted(globals_.items())),
@@ -61,12 +63,34 @@ def _component(layout: SourceLayout, rel_file: str) -> str:
     return component
 
 
-def _function(layout: SourceLayout, fn: RawFunction) -> Function:
-    component, unit = _component(layout, fn.file), unit_of(fn.file)
+def _function_keys(
+    layout: SourceLayout, raw: dict[str, RawFunction], notes: list[Diagnostic]
+) -> dict[str, str]:
+    """USR -> key. Two definitions that make one key: the second is left out, with a diagnostic."""
+    keys: dict[str, str] = {}
+    taken: set[str] = set()
+    for usr, fn in sorted(raw.items()):
+        types = tuple(p.type for p in fn.params)
+        key = function_key(_component(layout, fn.file), unit_of(fn.file), fn.qualified_name, types)
+        if key in taken:
+            notes.append(Diagnostic(fn.file, fn.start_line, f"a second definition of {key} is ignored"))
+            continue
+        taken.add(key)
+        keys[usr] = key
+    return keys
+
+
+def _global_key(layout: SourceLayout, g: RawGlobal) -> str:
+    return global_key(_component(layout, g.file), unit_of(g.file), g.qualified_name)
+
+
+def _function(
+    layout: SourceLayout, fn: RawFunction, function_keys: dict[str, str], global_keys: dict[str, str]
+) -> Function:
     return Function(
-        key=function_key(component, unit, fn.qualified_name, tuple(p.type for p in fn.params)),
-        component=component,
-        unit=unit,
+        key=function_keys[fn.usr],
+        component=_component(layout, fn.file),
+        unit=unit_of(fn.file),
         name=fn.name,
         qualified_name=fn.qualified_name,
         params=fn.params,
@@ -76,18 +100,27 @@ def _function(layout: SourceLayout, fn: RawFunction) -> Function:
         end_line=fn.end_line,
         class_name=fn.class_name,
         returns_value=fn.returns_value,
+        calls=_keys(fn.calls, function_keys),
+        reads_globals=_keys(fn.reads, global_keys),
+        writes_globals=_keys({usr for kind, usr in fn.writes if kind == "global"}, global_keys),
+        writes_params=tuple(sorted({name for kind, name in fn.writes if kind == "param"})),
+        writes_members=MEMBER in fn.writes,
     )
 
 
-def _global(layout: SourceLayout, g: RawGlobal) -> Global:
-    component, unit = _component(layout, g.file), unit_of(g.file)
+def _global(layout: SourceLayout, g: RawGlobal, key: str) -> Global:
     return Global(
-        key=global_key(component, unit, g.qualified_name),
-        component=component,
-        unit=unit,
+        key=key,
+        component=_component(layout, g.file),
+        unit=unit_of(g.file),
         name=g.name,
         qualified_name=g.qualified_name,
         type=g.type,
         file=g.file,
         line=g.line,
     )
+
+
+def _keys(usrs: set[str], keys: dict[str, str]) -> tuple[str, ...]:
+    """The model keys of the USRs the model holds, sorted; a USR outside the components is dropped."""
+    return tuple(sorted({keys[usr] for usr in usrs if usr in keys}))

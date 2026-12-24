@@ -9,6 +9,10 @@ extend-exclude = ["samples"]
 select = ["E", "F", "I", "B", "UP", "SIM", "PL"]
 ignore = ["PLR2004"]
 
+[tool.ruff.lint.pylint]
+# Expression readers dispatch on the node kind, one return per kind.
+max-returns = 10
+
 [tool.mypy]
 strict = true
 python_version = "3.12"

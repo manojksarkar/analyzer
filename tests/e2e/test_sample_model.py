@@ -1,4 +1,5 @@
-"""The sample project through the parse: units, functions, globals and the code's own errors."""
+"""The sample project through the parse: units, functions, globals, what each body does, and the code's
+own errors."""
 
 import json
 from collections import Counter
@@ -95,3 +96,35 @@ def test_only_the_deliberate_errors_are_reported(sample_model: Model) -> None:
 def test_two_runs_give_the_same_json(sample_model: Model) -> None:
     first = json.dumps(model_data(sample_model), sort_keys=True)
     assert json.dumps(model_data(parse_sample()), sort_keys=True) == first
+
+
+def test_calls_reach_other_units_and_components(sample_model: Model) -> None:
+    core = "Layer1.Sample-Core|Core|"
+    assert sample_model.functions[core + "coreAdd(int, int)"].calls == ("Layer1.Lib|Lib|libAdd(int, int)",)
+    assert sample_model.functions[core + "coreValidate(int)"].calls == (core + "coreTransform(int)",)
+
+
+def test_reads_and_writes_of_globals(sample_model: Model) -> None:
+    core = "Layer1.Sample-Core|Core|"
+    reset = sample_model.functions[core + "coreReset()"]
+    assert reset.writes_globals == (core + "g_count", core + "g_result")
+    assert reset.reads_globals == ()
+    assert sample_model.functions[core + "coreGetCount()"].reads_globals == (core + "g_count",)
+
+
+def test_writes_inside_macros(sample_model: Model) -> None:
+    unit = "Layer1.Iface|MacroWrites|"
+    assert sample_model.functions[unit + "mxBump()"].writes_globals == (unit + "g_mxCount",)
+    assert sample_model.functions[unit + "mxFillThrough(int *)"].writes_params == ("pOut",)
+    assert sample_model.functions[unit + "MxOwner::mxMark()"].writes_members
+
+
+def test_body_fact_totals(sample_model: Model) -> None:
+    """How many functions call, read, write: a change here moves what every document says."""
+    functions = sample_model.functions.values()
+    assert sum(len(fn.calls) for fn in functions) == 354
+    assert sum(bool(fn.calls) for fn in functions) == 112
+    assert sum(bool(fn.reads_globals) for fn in functions) == 82
+    assert sum(bool(fn.writes_globals) for fn in functions) == 66
+    assert sum(bool(fn.writes_params) for fn in functions) == 20
+    assert sum(fn.writes_members for fn in functions) == 14

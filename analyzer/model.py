@@ -49,6 +49,14 @@ class Function:
     end_line: int
     class_name: str | None
     returns_value: bool
+    calls: tuple[str, ...] = ()
+    """Keys of the functions it calls that the model holds."""
+    reads_globals: tuple[str, ...] = ()
+    writes_globals: tuple[str, ...] = ()
+    writes_params: tuple[str, ...] = ()
+    """Names of the parameters through which it writes what the caller passed."""
+    writes_members: bool = False
+    """A method that writes its own object's members."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +113,11 @@ def model_data(model: Model) -> dict[str, object]:
                 "returns_value": fn.returns_value,
                 "lines": [fn.file, fn.start_line, fn.end_line],
                 "class_name": fn.class_name,
+                "calls": list(fn.calls),
+                "reads_globals": list(fn.reads_globals),
+                "writes_globals": list(fn.writes_globals),
+                "writes_params": list(fn.writes_params),
+                "writes_members": fn.writes_members,
             }
             for key, fn in model.functions.items()
         },
